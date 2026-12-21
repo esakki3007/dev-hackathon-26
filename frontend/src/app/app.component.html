@@ -1,0 +1,62 @@
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">✦</div><div><b>PlanBuild</b><span>AGENT WORKSPACE</span></div></div>
+    <div class="workspace-label">WORKSPACE</div>
+    <button class="nav-item" [class.active]="page==='upload'" (click)="go('upload')"><span>＋</span> New case</button>
+    <button class="nav-item" [class.active]="page==='dashboard' || page==='case'" (click)="go('dashboard')"><span>▦</span> Case dashboard</button>
+    <div class="workspace-label section-label">CASE WORKFLOW</div>
+    <button class="nav-item" [class.active]="page==='validation'" [disabled]="!activeCaseId" (click)="go('validation')"><span>✓</span> Validation &amp; Exceptions</button>
+    <button class="nav-item" [class.active]="page==='review'" [disabled]="!activeCaseId" (click)="go('review')"><span>▤</span> Review &amp; Build</button>
+    <div class="sidebar-bottom"><div class="avatar">PB</div><div><b>Plan Build Team</b><span>Hackathon workspace</span></div><span class="dots">•••</span></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar"><div class="crumb">Workspace <span>/</span> <b>{{ page==='upload' ? 'New case' : page==='dashboard' ? 'Case dashboard' : page==='case' ? 'Case details' : page==='validation' ? 'Validation & Exceptions' : 'Review & Build' }}</b></div><div class="top-actions"><span class="env-pill"><i></i> DEVELOPMENT</span><div class="top-avatar">E</div></div></header>
+    <div class="content">
+      <div class="toast" *ngIf="notice" [class.error]="noticeError"><span>{{ noticeError ? '!' : '✓' }}</span>{{ notice }}<button (click)="notice=''">×</button></div>
+
+      <section *ngIf="page==='upload'">
+        <div class="page-heading"><div><div class="eyebrow">PLAN CONFIGURATION AUTOMATION</div><h1>Create a new case</h1><p>Upload the sold-plan documents to begin the plan build workflow.</p></div><div class="step-chip"><span class="step-active">1</span> Upload <span class="step-line"></span><span>2</span> Validate <span class="step-line"></span><span>3</span> Review</div></div>
+        <div class="form-strip"><div class="field"><label>CASE NAME <em>*</em></label><input [(ngModel)]="caseName" placeholder="e.g. Mock PB 001 – Vision Plan" /></div><div class="field product-field"><label>PRODUCT TYPE <em>*</em></label><select [(ngModel)]="product"><option value="VISION">Vision</option><option value="DENTAL">Dental</option><option value="ALL">All</option></select></div></div>
+        <div class="info-banner"><span class="info-icon">i</span><span>The agent uses these documents to understand the sold plan, employee census, underwriting decisions and state-specific requirements.</span></div>
+        <div class="upload-grid">
+          <article class="upload-card" *ngFor="let card of cards">
+            <div class="card-heading"><div class="doc-icon" [class.cyan]="card.key==='employeeCensus' || card.key==='supportingGuidance'">{{ card.icon }}</div><div class="card-title"><h3>{{ card.title }}</h3><p>{{ card.subtitle }}</p></div><span class="required" *ngIf="card.required">Required</span><span class="optional" *ngIf="!card.required">If available</span></div>
+            <label class="dropzone" (dragover)="$event.preventDefault()" (drop)="drop($event,card)"><input type="file" [accept]="card.accept" [multiple]="card.key==='supportingGuidance'" (change)="pick($event,card)"/><span class="upload-symbol">↑</span><b>{{ card.key==='caseProfile' ? 'Drag & drop Case Profile' : card.key==='soldQuote' ? 'Drag & drop Sold Quote' : card.key==='employeeCensus' ? 'Drag & drop Census workbook' : 'Upload supporting documents' }}</b><span class="browse">or <strong>browse files</strong></span><small>{{ card.hint }}</small></label>
+            <div class="file-row" *ngFor="let file of card.files; let i=index"><div class="file-type" [class.sheet]="card.key==='employeeCensus'">{{ file.name.split('.').pop()?.toUpperCase() }}</div><div class="file-meta"><b>{{ file.name }}</b><span>{{ formatSize(file.size) }} · Ready to upload</span></div><span class="file-check">✓</span><button class="remove-file" (click)="remove(card,i)" title="Remove">×</button></div>
+          </article>
+        </div>
+        <div class="upload-footer"><div><b>{{ selectedCount }} files selected</b><span>{{ requiredReady ? 'All required documents are ready.' : 'Case Profile, Sold Quote and Employee Census are required.' }}</span></div><button class="primary-btn" [disabled]="busy || !requiredReady || !caseName.trim()" (click)="upload()">{{ busy ? 'Uploading…' : 'Upload & create case' }} <span>→</span></button></div>
+      </section>
+
+      <section *ngIf="page==='dashboard'">
+        <div class="page-heading"><div><div class="eyebrow">OVERVIEW</div><h1>Case dashboard</h1><p>Track uploaded cases and continue the plan build workflow.</p></div><button class="primary-btn" (click)="go('upload')">＋ New case</button></div>
+        <div class="stats-grid"><div class="stat-card"><span>Total cases</span><b>{{ cases.length }}</b><small>All uploaded cases</small></div><div class="stat-card"><span>In progress</span><b>{{ inProgressCount }}</b><small>Awaiting review or validation</small></div><div class="stat-card"><span>Approved</span><b>{{ approvedCount }}</b><small>Review decisions completed</small></div></div>
+        <div class="panel"><div class="panel-head"><div><h2>Recent cases</h2><p>Choose a case to view its documents and workflow.</p></div><button class="ghost-btn" (click)="loadCases()">↻ Refresh</button></div><div class="table-wrap"><table><thead><tr><th>CASE NAME</th><th>PRODUCT</th><th>DOCUMENTS</th><th>STATUS</th><th>CREATED</th><th></th></tr></thead><tbody><tr *ngFor="let c of cases"><td><b>{{ c.caseName }}</b><small class="sub-id">{{ c.caseId }}</small></td><td>{{ c.product }}</td><td>{{ c.documentCount }} files</td><td><span class="status" [ngClass]="statusClass(c.status)">{{ c.status }}</span></td><td>{{ c.createdAt | date:'mediumDate' }}</td><td><button class="text-btn" (click)="openCase(c)">Open →</button></td></tr><tr *ngIf="!cases.length"><td colspan="6" class="empty">No cases yet. Create your first case to get started.</td></tr></tbody></table></div></div>
+      </section>
+
+      <section *ngIf="page==='case'">
+        <div class="page-heading"><div><div class="eyebrow">CASE WORKSPACE</div><h1>{{ activeCaseName }}</h1><p>{{ activeCaseId }}</p></div><span class="status uploaded">{{ currentCase?.status || 'UPLOADED' }}</span></div>
+        <div class="panel"><div class="panel-head"><div><h2>Uploaded documents</h2><p>Files stored securely in Azure Blob Storage.</p></div></div><div class="document-list"><div class="document-item" *ngFor="let d of documents"><div class="doc-icon">▤</div><div><b>{{ d.fileName }}</b><span>{{ d.category }} · {{ formatSize(d.fileSize || 0) }}</span></div><span class="file-check">✓</span></div></div></div>
+        <div class="action-panel"><div><h2>Ready to validate?</h2><p>Start the validation workflow. Document extraction is a separate Python integration step.</p></div><button class="primary-btn" [disabled]="busy" (click)="runValidation()">{{ busy ? 'Starting…' : 'Run validation →' }}</button></div>
+      </section>
+
+      <section *ngIf="page==='validation'">
+        <div class="page-heading"><div><div class="eyebrow">CASE WORKFLOW / STEP 2</div><h1>Validation &amp; Exceptions</h1><p>Review document readiness, rule outcomes and items requiring attention.</p></div><button class="ghost-btn" (click)="loadValidation()">↻ Refresh results</button></div>
+        <div class="info-banner warning-banner"><span class="info-icon">i</span><span>Demo validation mode: required document presence is checked. AI extraction, state rules and Phoenix / Zeus comparisons are pending Python integration.</span></div>
+        <div class="summary-row" *ngIf="validation"><div class="summary-box"><span>RUN STATUS</span><b>{{ validation.status }}</b></div><div class="summary-box"><span>EXECUTION MODE</span><b>{{ validation.executionMode }}</b></div><div class="summary-box"><span>RULE CHECKS</span><b>{{ validation.results?.length || 0 }}</b></div></div>
+        <div class="panel"><div class="panel-head"><div><h2>Validation checks</h2><p>Rule-by-rule validation outcome.</p></div></div><div class="result-list"><div class="result-row" *ngFor="let r of validation?.results"><div class="result-symbol" [class.pass]="r.result==='PASS'" [class.fail]="r.result==='FAIL'">{{ r.result==='PASS' ? '✓' : r.result==='FAIL' ? '!' : '…' }}</div><div class="result-copy"><b>{{ r.title }}</b><span>{{ r.ruleCode }} · {{ r.details }}</span></div><span class="status" [ngClass]="statusClass(r.result)">{{ r.result }}</span></div><div class="empty" *ngIf="!validation">No validation run yet. Open a case and start validation.</div></div></div>
+        <div class="panel" *ngIf="validation?.exceptions?.length"><div class="panel-head"><div><h2>Exceptions</h2><p>Issues that need resolution.</p></div></div><div class="result-list"><div class="result-row" *ngFor="let x of validation.exceptions"><div class="result-symbol fail">!</div><div class="result-copy"><b>{{ x.title }}</b><span>{{ x.description }}</span></div><span class="status fail">{{ x.severity }}</span></div></div></div>
+        <div class="bottom-actions"><button class="ghost-btn" (click)="go('case')">← Case details</button><button class="primary-btn" (click)="go('review')">Continue to review →</button></div>
+      </section>
+
+      <section *ngIf="page==='review'">
+        <div class="page-heading"><div><div class="eyebrow">CASE WORKFLOW / STEP 3</div><h1>Review &amp; Build</h1><p>Review the case outcome and record the human decision.</p></div><span class="status" [ngClass]="statusClass(reviewData?.status)">{{ reviewData?.status || 'LOADING' }}</span></div>
+        <div class="info-banner warning-banner"><span class="info-icon">i</span><span>Plan configuration preview is not yet populated. Connect Python extraction and deterministic plan rules before treating this as a build-ready review.</span></div>
+        <div class="review-grid"><div class="panel"><div class="panel-head"><div><h2>Case summary</h2><p>Source case information.</p></div></div><div class="detail-grid"><div><span>CASE NAME</span><b>{{ reviewData?.caseName || activeCaseName }}</b></div><div><span>PRODUCT</span><b>{{ reviewData?.product || '—' }}</b></div><div><span>VALIDATION STATUS</span><b>{{ reviewData?.validation?.validationStatus || 'Not run' }}</b></div><div><span>EXECUTION MODE</span><b>{{ reviewData?.validation?.executionMode || '—' }}</b></div></div></div><div class="panel"><div class="panel-head"><div><h2>Proposed plan build</h2><p>Phoenix and downstream Zeus configuration.</p></div></div><div class="placeholder-state"><div class="placeholder-icon">✧</div><b>Awaiting extracted plan details</b><span>Python extraction will populate sold benefits, plan attributes, mappings and configuration recommendations here.</span></div></div></div>
+        <div class="panel decision-panel"><div class="panel-head"><div><h2>Decision</h2><p>Record a reviewer decision. This is a workflow action, not a live Phoenix deployment.</p></div></div><label>REVIEW COMMENTS</label><textarea [(ngModel)]="comment" rows="3" placeholder="Add review notes or reasons for rejection…"></textarea><div class="decision-actions"><button class="reject-btn" [disabled]="busy" (click)="decide('reject')">Reject case</button><button class="approve-btn" [disabled]="busy" (click)="decide('approve')">{{ busy ? 'Saving…' : 'Approve review' }} ✓</button></div></div>
+      </section>
+      <footer>PlanBuild Agent <span>·</span> Vision &amp; Dental plan build workspace <span class="footer-right">Secure case processing</span></footer>
+    </div>
+  </main>
+</div>
