@@ -11,10 +11,6 @@ class InvalidRequest(AppError):
     status_code, code = 400, "invalid_request"
 
 
-class Unauthorized(AppError):
-    status_code, code = 401, "unauthorized"
-
-
 class NotFound(AppError):
     status_code, code = 404, "not_found"
 

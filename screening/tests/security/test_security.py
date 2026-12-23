@@ -30,14 +30,6 @@ def test_oversized_inputs_rejected(client):
     assert client.get("/blobs/" + "a" * 1100, headers=KEY).status_code == 400
 
 
-def test_api_key_timing_safe_compare_used():
-    import inspect
-
-    from app.core import security
-
-    assert "compare_digest" in inspect.getsource(security.check_api_key)
-
-
 def test_docs_disabled_in_production(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     from app.core.config import get_settings

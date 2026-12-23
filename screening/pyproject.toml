@@ -50,7 +50,6 @@ select = ["E", "F", "I", "B", "UP", "S", "SIM"]
 "tests/**" = ["S101", "S105", "S106", "S107"]
 "src/app/validation/*.py" = ["E501", "S105"]
 "src/app/db/*.py" = ["E501"]
-"scripts/run_mock_cases.py" = ["E501"]  # long mock-document wording
 "src/app/agent/prompts.py" = ["E501"]  # the spec's prompt text, kept verbatim
 
 [tool.pytest.ini_options]

@@ -8,7 +8,7 @@ comments are removed before the keyword check so that text such as 'DELETE' insi
 does not trigger a false positive, and comment-hidden keywords cannot slip through.
 
 This guard is a second line of defence. The primary control is a database user with only
-read permissions (db_datareader on the required tables), see docs/LLM_EXTRACTION.md."""
+read permissions (db_datareader on the required tables), see docs/DATABASE.md."""
 
 from __future__ import annotations
 

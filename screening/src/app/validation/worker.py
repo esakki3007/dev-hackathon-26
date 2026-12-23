@@ -35,29 +35,34 @@ class CaseRunner:
     """A bounded pool shared by the poller and POST /cases/{id}/validate. At most
     `max_concurrent` cases run at once; extra submissions wait in the pool's queue, so submit()
     never blocks the caller."""
-
+ 
     def __init__(self, processor: CaseProcessor, max_concurrent: int):
         self.processor = processor
         self._max = max_concurrent
         self._pool = ThreadPoolExecutor(max_workers=max_concurrent, thread_name_prefix="case")
         self._active: dict[str, tuple[Future, RunHandle | None]] = {}  # queued or running
         self._lock = threading.Lock()
-
+ 
     def busy(self, case_id: str) -> bool:
         with self._lock:
             return case_id in self._active
-
+ 
+    def current(self, case_id: str) -> tuple[Future, RunHandle | None] | None:
+        """The run of this case that is queued or running in this process, if any."""
+        with self._lock:
+            return self._active.get(case_id)
+ 
     def free_slots(self) -> int:
         with self._lock:
             return max(self._max - len(self._active), 0)
-
+ 
     def submit(self, case_id: str, handle: RunHandle | None) -> Future[RunResult | None]:
         """Queue the case. The caller has already claimed it in write mode."""
         with self._lock:
             future = self._pool.submit(self._run, case_id, handle)
             self._active[case_id] = (future, handle)
         return future
-
+ 
     def _run(self, case_id: str, handle: RunHandle | None) -> RunResult | None:
         try:
             res = self.processor.process(case_id, handle)
@@ -69,7 +74,7 @@ class CaseRunner:
         finally:
             with self._lock:
                 self._active.pop(case_id, None)
-
+ 
     def shutdown(self, wait: bool = True) -> None:
         """Stop the pool. Claimed cases that never started are recorded as errors, so they are
         not left in VALIDATING."""

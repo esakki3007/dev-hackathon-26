@@ -8,7 +8,7 @@ const TIMEOUT_MS = 60_000;
 
 export class ScreeningService {
   async validateCase(id: string): Promise<unknown> {
-    const url = `${BASE_URL}/case/${encodeURIComponent(id)}/validate`;
+    const url = `${BASE_URL}/cases/${encodeURIComponent(id)}/validate`;
 
     try {
       const response = await request(url, {

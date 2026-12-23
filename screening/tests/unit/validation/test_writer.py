@@ -1,6 +1,7 @@
 """Validation writer against a FAKE database (shape of the sample tables in the brief, NOT the
 real Azure SQL schema, which has not been observed)."""
 
+import json
 from datetime import datetime
 
 import pytest
@@ -229,7 +230,7 @@ def test_long_messages_are_shortened_codes_are_not():
     w.finish(h, rows=ROWS, run_status="COMPLETED", case_status="REVIEW_PENDING", audits=[])
     msgs = [p for q, p in db.writes if "ValidationResults" in q]
     assert all(len(m[-1]) <= 200 for m in msgs)
-    assert msgs[1][-1].endswith("...")
+    assert json.loads(msgs[1][-1])["message"].endswith("...")
 
 
 def test_code_too_long_for_its_column_is_refused():

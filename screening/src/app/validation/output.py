@@ -29,6 +29,17 @@ class RuleRow(BaseModel):
     message: str
 
 
+class FieldResultRow(BaseModel):
+    """One approved field with the rule that checks it (what the ValidationResults row holds)."""
+
+    rule_id: str
+    result: str
+    message: str
+    title: str
+    description: str = ""
+    cp: str | None = None
+
+
 class ExtractionInfo(BaseModel):
     path: str | None = None  # text | vision | text+vision
     model_deployment: str | None = None
@@ -56,6 +67,7 @@ class BuildOutput(BaseModel):
     field_changes: list[FieldChange] = Field(default_factory=list)
     cps_to_create: list[CPCreate] = Field(default_factory=list)
     rule_results: list[RuleRow] = Field(default_factory=list)
+    field_results: list[FieldResultRow] = Field(default_factory=list)
     prechecks: list[RuleRow] = Field(default_factory=list)
     source_facts: dict[str, Any] = Field(default_factory=dict)
     open_items: list[str] = Field(default_factory=list)

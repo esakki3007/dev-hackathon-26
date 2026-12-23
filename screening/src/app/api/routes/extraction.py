@@ -1,4 +1,4 @@
-"""Single-blob extraction and blob properties. Read-only. All routes require X-API-Key."""
+"""Single-blob extraction and blob properties. Read-only. No API key."""
 
 from __future__ import annotations
 
@@ -7,15 +7,16 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.dependencies import Auth, get_blobs, get_extraction_service
+from app.api.dependencies import get_blobs, get_extraction_service
 from app.api.jsonable import jsonable
+from app.api.trace import traced
 from app.core.security import validate_blob_name
 from app.db.repository import BLOB_PATH_DOCUMENT_TYPES
 from app.extraction.models import ExtractedDocument, ExtractionStatus, TechnicalError
 from app.extraction.service import ExtractionService
 from app.storage.blob_client import BlobStorage
 
-router = APIRouter(tags=["extraction"], dependencies=[Auth])
+router = APIRouter(tags=["extraction"])
 BlobName = Annotated[str, Query(min_length=1, max_length=1024)]
 
 
@@ -27,6 +28,7 @@ def _doc_type_from_blob(name: str) -> str:
 
 
 @router.get("/extract/blob/properties")
+@traced
 def blob_properties(
     name: BlobName, blobs: Annotated[BlobStorage, Depends(get_blobs)]
 ) -> dict[str, Any]:
@@ -45,6 +47,7 @@ def blob_properties(
 
 
 @router.get("/extract/blob", response_model=ExtractedDocument)
+@traced
 def extract_blob(
     name: BlobName,
     blobs: Annotated[BlobStorage, Depends(get_blobs)],

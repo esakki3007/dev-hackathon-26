@@ -8,9 +8,12 @@ logged at INFO level; token usage is."""
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
-from dataclasses import dataclass, field
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import anthropic
@@ -22,7 +25,30 @@ from app.agent.prompts import PROMPT_VERSION, RETRY_TEMPLATE, SYSTEM_PROMPT, use
 from app.agent.schema import SourceFacts
 
 log = logging.getLogger(__name__)
-SCHEMA = anthropic.transform_schema(SourceFacts)
+
+
+def _compact(node: Any) -> Any:
+    """The schema without its "title" labels: the model does not need them and they cost
+    input tokens on every call. Field names under "properties" are kept. A "$ref" keeps no
+    sibling keywords: strict structured output rejects them (the MM/DD hint on the OE dates
+    is also in system prompt rule 7)."""
+    if isinstance(node, dict) and "$ref" in node:
+        return {"$ref": node["$ref"]}
+    if isinstance(node, dict):
+        return {
+            k: ({n: _compact(v) for n, v in node[k].items()} if k == "properties" else _compact(v))
+            for k, v in node.items()
+            if not (k == "title" and isinstance(v, str))
+        }
+    if isinstance(node, list):
+        return [_compact(v) for v in node]
+    return node
+
+
+SCHEMA = _compact(anthropic.transform_schema(SourceFacts))
+REUSE_LIMIT = 64  # extraction results kept for unchanged documents (per process)
+_reuse: OrderedDict[str, ExtractionResult] = OrderedDict()
+_reuse_lock = threading.Lock()
 
 
 @dataclass
@@ -68,9 +94,36 @@ def _path(docs: list[DocText]) -> str:
     return "text+vision" if text and vision else "vision" if vision else "text"
 
 
+def _reuse_key(llm: LLM, content: list[dict[str, Any]]) -> str:
+    body = json.dumps([llm.model, PROMPT_VERSION, SYSTEM_PROMPT, SCHEMA, content], sort_keys=True)
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
 def extract_facts(llm: LLM, docs: list[DocText]) -> ExtractionResult:
+    """One model call for the documents. The same documents, prompt and model again (for
+    example a re-run after a failed pre-check was fixed elsewhere) reuse the earlier answer:
+    no tokens, same facts."""
+    content = _content(docs)
+    key = _reuse_key(llm, content)
+    with _reuse_lock:
+        hit = _reuse.get(key)
+        if hit is not None:
+            _reuse.move_to_end(key)
+    if hit is not None:
+        log.info("extraction reused for unchanged documents: model=%s path=%s", hit.model, hit.path)
+        return replace(hit, input_tokens=0, output_tokens=0, attempts=0, notes=["reused"])
+    out = _extract(llm, docs, content)
+    if out.facts is not None and out.error is None:
+        with _reuse_lock:
+            _reuse[key] = out
+            while len(_reuse) > REUSE_LIMIT:
+                _reuse.popitem(last=False)
+    return out
+
+
+def _extract(llm: LLM, docs: list[DocText], content: list[dict[str, Any]]) -> ExtractionResult:
     out = ExtractionResult(facts=None, path=_path(docs), model=llm.model)
-    messages: list[dict[str, Any]] = [{"role": "user", "content": _content(docs)}]
+    messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
     for attempt in (1, 2):
         out.attempts = attempt
         try:
@@ -84,8 +137,9 @@ def extract_facts(llm: LLM, docs: list[DocText]) -> ExtractionResult:
         out.input_tokens += int(_get(usage, "input_tokens", 0) or 0)
         out.output_tokens += int(_get(usage, "output_tokens", 0) or 0)
         log.info(
-            "extraction call %s: model=%s path=%s input_tokens=%s output_tokens=%s",
-            attempt, out.model, out.path, out.input_tokens, out.output_tokens,
+            "extraction call %s: model=%s path=%s input_tokens=%s cached=%s output_tokens=%s",
+            attempt, out.model, out.path, out.input_tokens,
+            _get(usage, "cached_tokens", 0) or 0, out.output_tokens,
         )  # fmt: skip
         stop = _get(resp, "stop_reason")
         if stop == "refusal":

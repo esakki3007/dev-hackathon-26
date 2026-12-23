@@ -461,21 +461,6 @@ class CaseRepository:
         )
         return rows[0] if rows else None
 
-    def list_cases(self, limit: int = 200) -> list[dict[str, Any]]:
-        """Newest cases first (insert time, else key): key, status, name and product."""
-        core = self.core()
-        created = _single_created_column(core.case)
-        order = _q(created) if created else _q(core.case_key.name)
-        cols = {"case_id": core.case_key, "status": self.case_status_column()}
-        cols |= {
-            k: c
-            for k, c in (("name", self.case_name_column()), ("product", self.case_product_column()))
-            if c
-        }
-        select = ", ".join(f"{_q(c.name)} AS {k}" for k, c in cols.items())
-        sql = f"SELECT TOP (?) {select} FROM {core.case.qualified} ORDER BY {order} DESC"  # noqa: S608  # nosec B608
-        return self._db.query(sql, (limit,))
-
     def list_case_documents(self, case_id: str, limit: int = 500) -> list[dict[str, Any]]:
         core = self.core()
         key = coerce_key(case_id, core.case_key)

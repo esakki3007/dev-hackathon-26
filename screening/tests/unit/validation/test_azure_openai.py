@@ -85,7 +85,7 @@ def test_answer_has_the_shape_the_extractor_reads():
     llm = AzureOpenAILLM(settings(), client=client)
     out = llm.complete(system="S", messages=[{"role": "user", "content": "x"}], schema={})
     assert out["content"] == [{"type": "text", "text": '{"a": 1}'}]
-    assert out["usage"] == {"input_tokens": 11, "output_tokens": 7}
+    assert out["usage"] == {"input_tokens": 11, "output_tokens": 7, "cached_tokens": 0}
     assert out["model"] == "gpt-5.4-2026" and out["stop_reason"] == "stop"
     call = client.calls[0]
     assert call["model"] == "my-gpt-54" and call["response_format"]["type"] == "json_schema"

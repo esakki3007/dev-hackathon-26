@@ -8,7 +8,6 @@ os.environ.update(
     AZURE_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;AccountName=acct;AccountKey="
     + "QUFBQQ==;EndpointSuffix=core.windows.net",
     AZURE_STORAGE_CONTAINER="c",
-    APP_API_KEY="test-key",
     APP_ENV="development",
     RATE_LIMIT_PER_MINUTE="1000",
     # Pinned so a developer .env (dashboard status words, AI on, worker on) cannot change tests.
@@ -33,7 +32,7 @@ from app.core.exceptions import NotFound, PayloadTooLarge, UpstreamUnavailable
 from app.main import create_app
 from app.storage.blob_client import BlobStream
 
-KEY = {"X-API-Key": "test-key"}
+KEY: dict[str, str] = {}  # no API key: the routes are open
 
 
 class FakeSql:
@@ -92,6 +91,16 @@ class FakeBlobs:
 
     def close(self):
         pass
+
+
+@pytest.fixture(autouse=True)
+def _fresh_extraction_reuse():
+    """Each test starts with no remembered model answers (the reuse cache is per process)."""
+    from app.agent import extractor
+
+    extractor._reuse.clear()
+    yield
+    extractor._reuse.clear()
 
 
 @pytest.fixture

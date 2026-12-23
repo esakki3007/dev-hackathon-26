@@ -16,6 +16,7 @@ checked against an allowlist of tables and, for UPDATE, columns (db/write_guard.
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -67,7 +68,13 @@ class ResultRow:
     code: str  # VIS-R01 .. VIS-R14 or PRE-01 .. PRE-18
     result: str  # PASS | FAIL | WARNING | NOT_EVALUATED
     message: str
-    title: str = ""  # short label for a Title column, e.g. "VIS-R04 Vision network"
+    title: str = ""  # Title column: an approved field name, or a short label when not stored
+    description: str = ""  # the field value; "" when the case does not carry it
+    cp: str | None = None  # CP the value belongs to, when the field is CP-level
+    rule_label: str = ""  # "VIS-R04 topic": the Exceptions title
+    store: bool = (
+        True  # False: not an approved field, so no ValidationResults row (Exceptions only)
+    )
 
 
 @dataclass
@@ -79,11 +86,6 @@ class WritePlan:
     new_status: str | None = None
     notes: list[str] = field(default_factory=list)
 
-    def describe(self) -> list[dict[str, Any]]:
-        return [
-            {"sql": sql, "params": [_show(p) for p in params]} for sql, params in self.statements
-        ]
-
 
 @dataclass
 class RunHandle:
@@ -93,8 +95,21 @@ class RunHandle:
     run_key_column: str | None = None
 
 
-def _show(value: Any) -> Any:
-    return value.isoformat() if isinstance(value, datetime) else value
+def result_details(row: ResultRow, limit: int | None = None) -> str:
+    """Message and field value kept apart in one JSON object, for a table with one text column.
+
+    Only the message is shortened when the column is limited, so the JSON stays valid and the
+    field value is never cut."""
+    message = row.message
+    while True:
+        text = json.dumps(
+            {"message": message, "description": row.description, "cp": row.cp}, ensure_ascii=False
+        )
+        if not limit or limit < 0 or len(text) <= limit or not message:
+            return text
+        message = message[: max(len(message) - (len(text) - limit) - 3, 0)].rstrip() + (
+            "..." if len(message) > len(text) - limit + 3 else ""
+        )
 
 
 @dataclass
@@ -149,11 +164,13 @@ class ValidationWriter:
         run_statuses: RunStatusMap | None = None,
         audit: bool = True,
         actor: str = "PlanBuildAgent",
+        execution_mode: str = "DEMO_STUB",
     ):
         self._repo, self._db = repo, db
         self.statuses = statuses or StatusMap()
         self.run_statuses = run_statuses or RunStatusMap()
         self._audit, self._actor = audit, actor
+        self.execution_mode = execution_mode
 
     # ---- column facts ------------------------------------------------------------------
 
@@ -358,8 +375,8 @@ class ValidationWriter:
             values[cols["number"].name] = run_number
         if cols["status"] is not None:
             values[cols["status"].name] = self._exact(cols["status"], self.run_statuses.running)
-        if cols["mode"] is not None:  # the table default may say DEMO_STUB
-            values[cols["mode"].name] = self._exact(cols["mode"], "PYTHON_AGENT")
+        if cols["mode"] is not None:  # VALIDATION_EXECUTION_MODE, DEMO_STUB by default
+            values[cols["mode"].name] = self._exact(cols["mode"], self.execution_mode)
         for role in ("total", "passed", "failed", "warnings"):
             col = cols[role]
             if col is not None and flags[col.name].must_fill:
@@ -474,8 +491,11 @@ class ValidationWriter:
             required=False,
         )
         title_col = _pick(results, "title", [r"^title$", r"title"], _STRING_TYPES, required=False)
+        desc_col = _pick(results, "description", [r"^description$"], _STRING_TYPES, required=False)
+        if desc_col is not None and msg_col is not None and desc_col.name == msg_col.name:
+            desc_col = None
         statements: list[tuple[str, tuple]] = []
-        for row in rows:
+        for row in (r for r in rows if r.store):
             values: dict[str, Any] = {}
             if fk_case:
                 values[fk_case[0].child_column] = h.case_key
@@ -487,7 +507,11 @@ class ValidationWriter:
             values[rule_col.name] = self._exact(rule_col, row.code)  # type: ignore[union-attr]
             values[result_col.name] = self._exact(result_col, row.result)  # type: ignore[union-attr]
             if msg_col:
-                values[msg_col.name] = self._fit(msg_col, row.message)
+                if desc_col is not None:
+                    values[msg_col.name] = self._fit(msg_col, row.message)
+                    values[desc_col.name] = self._fit(desc_col, row.description)
+                else:  # one text column: keep both values apart in a JSON object
+                    values[msg_col.name] = result_details(row, msg_col.max_length)
             if title_col:
                 values[title_col.name] = self._fit(title_col, row.title or row.code)
             self._fill_required(results, res_flags, values, r"creat|run|at$|date|time")
@@ -495,11 +519,12 @@ class ValidationWriter:
 
         cols = self._run_columns(runs)
         sets: dict[str, Any] = {}
+        rules = list({r.code: r for r in rows}.values())  # one result per rule, not per field
         counts = {
-            "total": len(rows),
-            "passed": sum(r.result == "PASS" for r in rows),
-            "failed": sum(r.result == "FAIL" for r in rows),
-            "warnings": sum(r.result == "WARNING" for r in rows),
+            "total": len(rules),
+            "passed": sum(r.result == "PASS" for r in rules),
+            "failed": sum(r.result == "FAIL" for r in rules),
+            "warnings": sum(r.result == "WARNING" for r in rules),
         }
         if cols["status"] is not None:
             sets[cols["status"].name] = self._exact(cols["status"], run_status)
@@ -576,7 +601,7 @@ class ValidationWriter:
         )
         status = _pick(table, "status", [r"^status$"], _STRING_TYPES, required=False)
         out = []
-        for row in rows:
+        for row in {r.code: r for r in rows}.values():  # one per rule, not per field row
             if row.result == "PASS":
                 continue
             values: dict[str, Any] = {fk_case[0].child_column: h.case_key}
@@ -586,7 +611,7 @@ class ValidationWriter:
             if key:
                 values[key[0]] = key[1]
             if title:
-                values[title.name] = self._fit(title, row.title or row.code)
+                values[title.name] = self._fit(title, row.rule_label or row.title or row.code)
             if sev:
                 values[sev.name] = self._exact(
                     sev, "BLOCKER" if row.result == "FAIL" else "WARNING"

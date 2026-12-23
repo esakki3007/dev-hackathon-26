@@ -1,5 +1,6 @@
 """Validation endpoints with a fake processor and runner (no SQL, no model)."""
 
+from concurrent.futures import Future
 from types import SimpleNamespace as NS
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from app.core.exceptions import Conflict
 from app.db.validation_writer import StatusMap
 from app.validation.output import BuildOutput
+from app.validation.pipeline import RunResult
 from tests.conftest import KEY
 
 ROW = {"CaseId": "C1", "Status": "UPLOADED", "Product": "VISION"}
@@ -25,13 +27,16 @@ class FakeRepo:
     def case_status_column(self):
         return NS(name="Status")
 
+    def list_case_documents(self, case_id):
+        return []
+
 
 class FakeProc:
     products = ("VISION",)
 
     def __init__(self, row=ROW, write=True, conflict=False, product_col=True):
         self.repo = FakeRepo(row, product_col)
-        self.writer = NS(statuses=StatusMap())
+        self.writer = NS(statuses=StatusMap(), execution_mode="DEMO_STUB")
         self.write, self.conflict = write, conflict
         self.claimed, self.out = [], None
 
@@ -39,10 +44,20 @@ class FakeProc:
         if self.conflict:
             raise Conflict("Case status changed during validation; nothing was written")
         self.claimed.append((case_id, expected))
-        return NS(run_number=5)
+        return NS(run_number=5, run_key="RUN-GUID")
 
     def latest_output(self, case_id):
         return self.out
+
+
+def _output(handle):
+    return BuildOutput(
+        case_id="C1",
+        run_number=handle.run_number if handle else None,
+        status="COMPLETED",
+        processed_at="2026-12-23T00:00:00Z",
+        summary="s",
+    )
 
 
 class FakeRunner:
@@ -54,6 +69,9 @@ class FakeRunner:
 
     def submit(self, case_id, handle):
         self.submitted.append((case_id, handle))
+        done: Future = Future()  # the run ended at once; the route returns its results
+        done.set_result(RunResult(_output(handle), "WRITTEN" if handle else "DRY_RUN"))
+        return done
 
 
 @pytest.fixture
@@ -63,10 +81,12 @@ def api(client):
     return client
 
 
-def test_validate_claims_then_returns_202(api):
+def test_validate_claims_runs_and_returns_the_result(api):
     r = api.post("/cases/C1/validate", headers=KEY)
-    assert r.status_code == 202
-    assert r.json() == {"case_id": "C1", "accepted": True, "mode": "write", "run_number": 5}
+    assert r.status_code == 200
+    assert r.json() == {
+        "validationRunId": "RUN-GUID", "status": "REVIEW_PENDING", "executionMode": "DEMO_STUB",
+    }  # fmt: skip
     assert api.app.state.processor.claimed == [("C1", "UPLOADED")]
     assert api.app.state.runner.submitted[0][0] == "C1"
 
@@ -74,7 +94,7 @@ def test_validate_claims_then_returns_202(api):
 def test_validate_dry_run_claims_nothing(api):
     api.app.state.processor = FakeProc(write=False)
     r = api.post("/cases/C1/validate", headers=KEY)
-    assert r.status_code == 202 and r.json()["mode"] == "dry_run"
+    assert r.status_code == 200 and r.json()["validationRunId"] is None
     assert api.app.state.processor.claimed == []
 
 
@@ -90,7 +110,7 @@ def test_validate_other_product_is_422(api):
 
 def test_validate_without_product_column_is_accepted(api):
     api.app.state.processor = FakeProc(product_col=False)
-    assert api.post("/cases/C1/validate", headers=KEY).status_code == 202
+    assert api.post("/cases/C1/validate", headers=KEY).status_code == 200
 
 
 @pytest.mark.parametrize(
@@ -103,10 +123,6 @@ def test_validate_already_running_is_409(api, setup):
     setup(api)
     r = api.post("/cases/C1/validate", headers=KEY)
     assert r.status_code == 409 and api.app.state.runner.submitted == []
-
-
-def test_validate_needs_auth(api):
-    assert api.post("/cases/C1/validate").status_code == 401
 
 
 def test_latest_run(api):
@@ -146,14 +162,16 @@ def test_a_case_waiting_for_review_is_not_rerun(api):
 
 def test_a_failed_case_can_be_rerun_by_hand(api):
     api.app.state.processor = FakeProc(row={**ROW, "Status": "VALIDATION_FAILED"})
-    assert api.post("/cases/C1/validate", headers=KEY).status_code == 202
+    assert api.post("/cases/C1/validate", headers=KEY).status_code == 200
     assert api.app.state.processor.claimed == [("C1", "VALIDATION_FAILED")]
 
 
 def test_a_stopping_pool_releases_the_claim_and_returns_503(api):
     errors = []
     proc = FakeProc()
-    proc.writer = NS(statuses=StatusMap(), error=lambda h, msg: errors.append(msg))
+    proc.writer = NS(
+        statuses=StatusMap(), execution_mode="DEMO_STUB", error=lambda h, msg: errors.append(msg)
+    )
     runner = FakeRunner()
     runner.submit = lambda *_: (_ for _ in ()).throw(RuntimeError("shutdown"))
     api.app.state.processor, api.app.state.runner = proc, runner

@@ -20,7 +20,7 @@ changes, change the workbook, re-run the script, then update this file and the t
 
 ## Facts the rules use
 
-The facts come from the grounded SourceFacts (see `docs/LLM_EXTRACTION.md`). Python makes these
+The facts come from the grounded SourceFacts (see `docs/ARCHITECTURE.md`). Python makes these
 decisions, never the model:
 
 | Fact | Decision |

@@ -4,16 +4,18 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 
-from app.api.dependencies import Auth, get_blobs
+from app.api.dependencies import get_blobs
+from app.api.trace import traced
 from app.core.security import validate_blob_name
 from app.schemas import BlobInfo, BlobPage
 from app.storage.blob_client import BlobStorage
 
-router = APIRouter(tags=["documents"], dependencies=[Auth])
+router = APIRouter(tags=["documents"])
 Blobs = Annotated[BlobStorage, Depends(get_blobs)]
 
 
 @router.get("/blobs", response_model=BlobPage)
+@traced
 def list_blobs(
     blobs: Blobs,
     prefix: Annotated[str | None, Query(max_length=1024)] = None,
@@ -25,6 +27,7 @@ def list_blobs(
 
 
 @router.get("/blobs/search", response_model=list[BlobInfo])
+@traced
 def search_blobs(
     blobs: Blobs,
     q: Annotated[str, Query(min_length=1, max_length=256)],
@@ -34,6 +37,7 @@ def search_blobs(
 
 
 @router.get("/blobs/{name:path}")
+@traced
 def download(name: str, blobs: Blobs):
     validate_blob_name(name)
     s = blobs.open_stream(name)

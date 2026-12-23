@@ -94,10 +94,10 @@ def run_case():
     return db, h
 
 
-def test_start_records_the_run_with_python_agent_mode_and_no_run_number():
+def test_start_records_the_run_with_demo_stub_mode_and_no_run_number():
     db, h = run_case()
     run = inserts(db, "ValidationRuns")[0]
-    assert run["ExecutionMode"] == "PYTHON_AGENT" and run["Status"] == "RUNNING"
+    assert run["ExecutionMode"] == "DEMO_STUB" and run["Status"] == "RUNNING"
     assert h.run_number is None and h.run_key == run["ValidationRunId"]
 
 

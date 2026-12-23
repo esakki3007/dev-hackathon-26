@@ -1,24 +1,12 @@
-import hmac
 import re
 import time
 from collections import defaultdict, deque
 
 from fastapi import Request
 
-from app.core.config import Settings
-from app.core.exceptions import InvalidRequest, RateLimited, Unauthorized
+from app.core.exceptions import InvalidRequest, RateLimited
 
 _BLOB_RE = re.compile(r"^[\w\-. /()@+=,]+$")
-
-
-def check_api_key(settings: Settings, provided: str | None) -> None:
-    expected = settings.app_api_key.get_secret_value() if settings.app_api_key else None
-    if not expected:
-        if settings.is_production:
-            raise Unauthorized("API key not configured")
-        return
-    if not provided or not hmac.compare_digest(provided.encode(), expected.encode()):
-        raise Unauthorized("Invalid or missing API key")
 
 
 def validate_blob_name(name: str) -> str:

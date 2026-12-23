@@ -100,8 +100,8 @@ class AzureOpenAILLM:
     """An Azure AI Foundry / Azure OpenAI chat deployment (e.g. GPT-5.4) behind the same LLM
     protocol. The answer is returned in the shape the extractor reads (model, usage,
     stop_reason, text content blocks), so extraction, Pydantic validation, grounding and the one
-    retry are unchanged. Structured output uses the SourceFacts JSON schema; when the deployment
-    refuses it, JSON mode is used and the schema is still enforced by Pydantic."""
+    retry are unchanged. Structured output uses the SourceFacts JSON schema in strict mode, so
+    the reply always parses; Pydantic still validates it."""
 
     def __init__(self, s: Settings, client: Any = None):
         if not (s.azure_openai_endpoint and s.azure_openai_api_key and s.azure_openai_deployment):
@@ -134,7 +134,8 @@ class AzureOpenAILLM:
             messages=chat_messages(system, messages),
             response_format={
                 "type": "json_schema",
-                "json_schema": {"name": "SourceFacts", "schema": schema, "strict": False},
+                # strict: the reply always matches the schema, so no second call for bad JSON
+                "json_schema": {"name": "SourceFacts", "schema": schema, "strict": True},
             },
             max_completion_tokens=self._max_tokens,
         )
@@ -145,6 +146,10 @@ class AzureOpenAILLM:
             "usage": {
                 "input_tokens": getattr(usage, "prompt_tokens", 0) or 0,
                 "output_tokens": getattr(usage, "completion_tokens", 0) or 0,
+                "cached_tokens": getattr(
+                    getattr(usage, "prompt_tokens_details", None), "cached_tokens", 0
+                )
+                or 0,
             },
             "stop_reason": _FINISH.get(choice.finish_reason, choice.finish_reason),
             "content": [{"type": "text", "text": choice.message.content or ""}],

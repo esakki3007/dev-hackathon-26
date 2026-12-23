@@ -1,4 +1,4 @@
-"""POST /case/{id}/validate: waits for the run and returns the results (fake processor, no SQL)."""
+"""POST /cases/{id}/validate: waits for the run and returns the results (fake processor, no SQL)."""
 
 import json
 from concurrent.futures import Future
@@ -96,61 +96,36 @@ def api(client):
     return client
 
 
-def test_returns_results_in_camel_case(api):
-    r = api.post("/case/C1/validate", headers=KEY)
-    body = r.json()
+def test_returns_only_run_id_status_and_execution_mode(api):
+    r = api.post("/cases/C1/validate", headers=KEY)
     assert r.status_code == 200
-    assert body["caseId"] == "C1" and body["status"] == "COMPLETED" and body["mode"] == "DRY_RUN"
-    assert body["outcome"] == "ROUTE_TO_INITIAL_UW"
-    assert body["summary"] == {
-        "totalRules": 3, "passedRules": 1, "failedRules": 1,
-        "reviewRequired": 1, "notEvaluated": 0, "prechecksFailed": 0,
+    assert r.json() == {
+        "validationRunId": None, "status": "REVIEW_PENDING", "executionMode": "DEMO_STUB",
     }  # fmt: skip
-    assert [x["ruleId"] for x in body["ruleResults"]] == ["VIS-R01", "VIS-R04", "VIS-R09"]
-    assert body["ruleResults"][1] == {
-        "ruleId": "VIS-R04", "result": "FAIL", "reason": "non-standard dates",
-    }  # fmt: skip
-    assert body["fieldChanges"][0]["newValue"] == "B"
-    assert body["cpsToCreate"][0]["cpNo"] == "1234"
-    assert body["model"] == "gpt-5.4-2026-03-05"
 
 
 def test_business_fail_is_still_http_200(api):
-    r = api.post("/case/C1/validate", headers=KEY)
-    assert r.status_code == 200
-    assert "FAIL" in {x["result"] for x in r.json()["ruleResults"]}
+    # completed() has a FAIL rule: the run still completed, so the case goes to review
+    r = api.post("/cases/C1/validate", headers=KEY)
+    assert r.status_code == 200 and r.json()["status"] == "REVIEW_PENDING"
 
 
-def test_documents_list_uses_file_names_not_blob_paths(api):
-    docs = api.post("/case/C1/validate", headers=KEY).json()["documents"]
-    assert docs == [
-        {"fileName": "PB-001 Case Profile.pdf", "documentType": "CASE_PROFILE"},
-        {"fileName": "def.docx", "documentType": "SOLD_QUOTE"},
-    ]
-
-
-def test_document_list_failure_does_not_hide_results(api):
-    api.app.state.processor.repo = DocRepo(FakeProc().repo, fail_docs=True)
-    r = api.post("/case/C1/validate", headers=KEY)
-    assert r.status_code == 200 and r.json()["documents"] == []
-
-
-def test_precheck_stop_is_200_failed_with_prechecks(api):
+def test_precheck_stop_is_200_with_the_failed_status(api):
     out = failed_output(case_id="C1", run_number=5, prechecks=[], detail="PRE-08")
     api.app.state.runner = DoneRunner(RunResult(out, "DRY_RUN"))
-    r = api.post("/case/C1/validate", headers=KEY)
-    assert r.status_code == 200 and r.json()["status"] == "FAILED"
-    assert r.json()["outcome"] is None
+    r = api.post("/cases/C1/validate", headers=KEY)
+    assert r.status_code == 200 and r.json()["status"] == "VALIDATION_FAILED"
 
 
-def test_write_mode_returns_run_id(api):
+def test_write_mode_returns_the_run_id(api):
     proc = FakeProc(write=True)
     proc.repo = DocRepo(proc.repo)
     proc.claim = lambda cid, expected=None: NS(run_number=5, run_key="RUN-GUID")
     api.app.state.processor = proc
     api.app.state.runner = DoneRunner(RunResult(completed(), "WRITTEN"))
-    body = api.post("/case/C1/validate", headers=KEY).json()
-    assert body["validationRunId"] == "RUN-GUID" and body["mode"] == "WRITTEN"
+    body = api.post("/cases/C1/validate", headers=KEY).json()
+    assert body == {"validationRunId": "RUN-GUID", "status": "REVIEW_PENDING",
+                    "executionMode": "DEMO_STUB"}  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -166,30 +141,30 @@ def test_write_mode_returns_run_id(api):
 def test_technical_error_is_an_http_error(api, detail, status, code):
     out = failed_output(case_id="C1", run_number=5, prechecks=[], status="ERROR", detail=detail)
     api.app.state.runner = DoneRunner(RunResult(out, "ERROR_RECORDED", detail=detail))
-    r = api.post("/case/C1/validate", headers=KEY)
+    r = api.post("/cases/C1/validate", headers=KEY)
     assert r.status_code == status and r.json()["error"]["code"] == code
     assert "COMPLETED" not in r.text
 
 
 def test_crashed_run_is_502(api):
     api.app.state.runner = DoneRunner(None)
-    assert api.post("/case/C1/validate", headers=KEY).status_code == 502
+    assert api.post("/cases/C1/validate", headers=KEY).status_code == 502
 
 
 def test_unknown_case_is_404(api):
-    assert api.post("/case/NOPE/validate", headers=KEY).status_code == 404
+    assert api.post("/cases/NOPE/validate", headers=KEY).status_code == 404
 
 
 def test_other_product_is_422(api):
     proc = FakeProc(row={**ROW, "Product": "DENTAL"}, write=False)
     proc.repo = DocRepo(proc.repo)
     api.app.state.processor = proc
-    assert api.post("/case/C1/validate", headers=KEY).status_code == 422
+    assert api.post("/cases/C1/validate", headers=KEY).status_code == 422
 
 
 def test_duplicate_request_is_409_and_nothing_is_queued(api):
     api.app.state.runner = DoneRunner(RunResult(completed(), "DRY_RUN"), busy=True)
-    r = api.post("/case/C1/validate", headers=KEY)
+    r = api.post("/cases/C1/validate", headers=KEY)
     assert r.status_code == 409 and api.app.state.runner.submitted == []
 
 
@@ -197,11 +172,7 @@ def test_case_waiting_for_review_is_409_in_write_mode(api):
     proc = FakeProc(row={**ROW, "Status": "REVIEW_PENDING"}, write=True)
     proc.repo = DocRepo(proc.repo)
     api.app.state.processor = proc
-    assert api.post("/case/C1/validate", headers=KEY).status_code == 409
-
-
-def test_needs_api_key(api):
-    assert api.post("/case/C1/validate").status_code == 401
+    assert api.post("/cases/C1/validate", headers=KEY).status_code == 409
 
 
 def test_still_running_after_the_wait_cap_is_202_and_not_cancelled(api):
@@ -212,19 +183,19 @@ def test_still_running_after_the_wait_cap_is_202_and_not_cancelled(api):
     quick = get_settings().model_copy(update={"validate_wait_seconds": 0.05})
     api.app.dependency_overrides[get_settings] = lambda: quick
     try:
-        r = api.post("/case/C1/validate", headers=KEY)
+        r = api.post("/cases/C1/validate", headers=KEY)
     finally:
         api.app.dependency_overrides.pop(get_settings, None)
     assert isinstance(quick, Settings)
-    assert r.status_code == 202 and r.json()["status"] == "VALIDATING"
+    assert r.status_code == 202
+    assert r.json() == {
+        "validationRunId": None,
+        "status": "VALIDATING",
+        "executionMode": "DEMO_STUB",
+    }
     assert not runner.future.cancelled()
 
 
 def test_response_has_no_secrets(api):
-    text = json.dumps(api.post("/case/C1/validate", headers=KEY).json())
+    text = json.dumps(api.post("/cases/C1/validate", headers=KEY).json())
     assert "pw-secret-1" not in text and "test-key" not in text
-
-
-def test_the_poller_route_still_answers_202(api):
-    r = api.post("/cases/C1/validate", headers=KEY)
-    assert r.status_code == 202 and r.json()["accepted"] is True

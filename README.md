@@ -59,3 +59,25 @@ Open http://localhost:4200. Backend defaults to http://localhost:3000.
 - SQL transactions cannot include Blob Storage operations. The API uploads blobs first, writes metadata in a SQL transaction, and attempts compensating blob deletes if SQL fails. Production systems should add idempotency keys, retry/reconciliation and malware scanning.
 - The demo validation endpoint only checks the required document categories and creates illustrative statuses. Replace the stub with a call to your Python extraction service and deterministic rule validation before using real cases.
 - Do not expose storage connection strings or SQL credentials to Angular. Keep `.env` out of source control.
+
+## Drop Tables
+
+BEGIN TRANSACTION;
+
+-- Child tables first
+DELETE FROM dbo.Exceptions;
+DELETE FROM dbo.ValidationResults;
+DELETE FROM dbo.ReviewActions;
+
+-- Validation runs
+DELETE FROM dbo.ValidationRuns;
+
+-- Other dependent tables
+DELETE FROM dbo.CaseDocuments;
+DELETE FROM dbo.AuditLogs;
+
+-- Parent table last
+DELETE FROM dbo.Cases;
+
+COMMIT TRANSACTION;
+

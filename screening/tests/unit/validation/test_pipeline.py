@@ -196,7 +196,8 @@ def test_write_mode_records_everything_in_order():
     assert db.writes[0][1] == ("VALIDATING", CASE, "UPLOADED")  # the claim comes first
     assert db.writes[-1][1] == ("REVIEW_PENDING", CASE, "VALIDATING")  # status change last
     results = [p for s, p in db.writes if "ValidationResults" in s]
-    assert {p[2] for p in results} >= {f"VIS-R{i:02d}" for i in range(1, 15)}
+    assert {p[2] for p in results} <= {f"VIS-R{i:02d}" for i in range(1, 15)}  # rules with a field
+    assert all(set(json.loads(p[4])) == {"message", "description", "cp"} for p in results)
     assert audit_actions(db) == [
         "VALIDATION_STARTED",
         "DOCUMENTS_EXTRACTED",
@@ -222,7 +223,8 @@ def test_stage_a_failure_makes_no_llm_call_and_records_the_reason():
     res = proc.process(CASE)
     assert res.output.status == "FAILED" and proc.llm.calls == []
     rows = [p for s, p in db.writes if "ValidationResults" in s]
-    assert [(p[2], p[3]) for p in rows] == [("PRE-03", "FAIL")]
+    assert rows == []  # a pre-check is not an approved field: no ValidationResults row
+    assert any("PRE-03" in str(p) for s, p in db.writes if "Auditlogs" in s)
     assert db.writes[-1][1] == ("VALIDATION_FAILED", CASE, "VALIDATING")
     assert audit_actions(db) == ["VALIDATION_STARTED", "VALIDATION_FAILED"]
     run = next(p for s, p in db.writes if s.startswith("UPDATE [dbo].[ValidationRuns]"))

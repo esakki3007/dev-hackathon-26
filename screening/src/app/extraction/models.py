@@ -216,12 +216,3 @@ class NormalizedCase(BaseModel):
     conflicts: list[EvidenceConflict] = Field(default_factory=list)
     technical_checks: list[TechnicalCheck] = Field(default_factory=list)
     review_required: list[str] = Field(default_factory=list)
-
-
-class ExtractionRun(BaseModel):
-    """Result of one extraction run for a case. Cached in memory; never written to SQL."""
-
-    extraction_id: str
-    case_id: str
-    created_at: str  # ISO 8601, UTC
-    case: NormalizedCase

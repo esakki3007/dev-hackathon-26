@@ -64,6 +64,7 @@ def build_processor(
         status_map(s),
         run_statuses=run_status_map(s),
         audit=s.validation_audit_enabled,
+        execution_mode=s.validation_execution_mode,
     )
     return CaseProcessor(
         repo=repo,

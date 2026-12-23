@@ -13,10 +13,6 @@ def test_ready_ok(client):
     assert r.status_code == 200 and r.json() == {"sql": "ok", "blob": "ok"}
 
 
-def test_ready_needs_auth(client):
-    assert client.get("/ready").status_code == 401
-
-
 def test_ready_degraded_leaks_nothing(client):
     client.app.state.sql = FakeSql(fail=True)
     r = client.get("/ready", headers=KEY)
@@ -26,16 +22,6 @@ def test_ready_degraded_leaks_nothing(client):
 def test_ready_blob_down(client):
     client.app.state.blobs = FakeBlobs(ok=False)
     assert client.get("/ready", headers=KEY).status_code == 503
-
-
-@pytest.mark.parametrize(
-    "path",
-    ["/blobs", "/blobs/search?q=a", "/blobs/a/doc.pdf", "/sql/tables", "/validation/status",
-     "/cases/1/runs/latest"],
-)  # fmt: skip
-def test_auth_required(client, path):
-    assert client.get(path).status_code == 401
-    assert client.get(path, headers={"X-API-Key": "bad"}).status_code == 401
 
 
 def test_list_and_pagination(client):

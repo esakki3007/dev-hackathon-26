@@ -1,11 +1,12 @@
-"""Validation endpoints. Behind X-API-Key.
+"""Validation endpoints. No API key: the Node dashboard calls them server-to-server.
 
-POST /cases/{case_id}/validate   start a run now (202). With writes on, the case is claimed
-                                 (compare-and-set) before 202 is returned, so a second request
-                                 gets 409. 404 unknown case, 422 not a Vision case.
-POST /case/{case_id}/validate    the dashboard's call: same start, but waits for the run and
-                                 returns the results (200). A rule FAIL is a normal 200; a
-                                 technical error is an HTTP error. Past VALIDATE_WAIT_SECONDS it
+POST /cases/{case_id}/validate   the one validate route (the dashboard calls it through Node). It
+                                 checks the case in SQL, claims it (write mode, compare-and-set),
+                                 runs the pipeline and WAITS, then returns {validationRunId, status,
+                                 executionMode} (200). A rule
+                                 FAIL is a normal 200; a technical error is an HTTP error (404
+                                 unknown case, 400 bad id, 422 not a Vision case, 409 already
+                                 running, 502/503/504 upstream). Past VALIDATE_WAIT_SECONDS it
                                  answers 202 and the run finishes in the background.
 GET  /cases/{case_id}/runs/latest  the newest BuildOutput (output blob, else process memory)
 GET  /validation/rules           the rule texts, SIT state guidance and Model CP table
@@ -26,7 +27,7 @@ from fastapi import APIRouter, Depends, Path, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from app.api.dependencies import Auth
+from app.api.trace import traced
 from app.core.config import Settings, get_settings
 from app.core.exceptions import (
     AppError,
@@ -40,12 +41,12 @@ from app.core.exceptions import (
 from app.db.validation_writer import RunHandle
 from app.validation.output import BuildOutput
 from app.validation.pipeline import CaseProcessor, RunResult
-from app.validation.response import ValidateResponse, build_response, documents_from
+from app.validation.response import ValidateResponse, build_response
 from app.validation.rules_store import get_rules
 from app.validation.worker import CaseRunner
 
 log = logging.getLogger(__name__)
-router = APIRouter(tags=["validation"], dependencies=[Auth])
+router = APIRouter(tags=["validation"])
 CaseId = Annotated[str, Path(min_length=1, max_length=128, pattern=r"^[^\x00-\x1f]+$")]
 
 
@@ -76,35 +77,29 @@ def _start(
             raise Unprocessable(
                 f"Product is '{product or 'blank'}'; this service validates {allowed}"
             )
-    st = proc.writer.statuses
+    running = runner.current(case_id)
+    if running is not None:  # already running here: wait for that run instead of a second one
+        future, handle = running
+        return handle, future
     status = str(row.get(proc.repo.case_status_column().name) or "")
-    if status == st.validating or runner.busy(case_id):
-        raise Conflict("Case is already being validated")
-    if proc.write and status not in (st.uploaded, st.validation_failed, st.error):
-        # A case waiting for review (or in any other state) is not re-run automatically.
-        raise Conflict(
-            f"Case status is '{status}'; only new, failed or errored cases are validated"
-        )
-    handle = proc.claim(case_id, expected=status) if proc.write else None
+    try:
+        # Compare-and-set from the status just read, any status (a VALIDATING case here is one
+        # a stopped run left behind, because a live run would be in the runner).
+        handle = proc.claim(case_id, expected=status) if proc.write else None
+    except Conflict:
+        running = runner.current(case_id)  # a simultaneous call claimed it first: join that run
+        if running is None:
+            raise
+        future, handle = running
+        return handle, future
     try:
         return handle, runner.submit(case_id, handle)
     except RuntimeError:  # the pool is shutting down: do not leave the claim behind
         if handle is not None:
             proc.writer.error(handle, "service stopping; the run did not start")
         raise UpstreamUnavailable("Service is stopping; try again") from None
-
-
-@router.post("/cases/{case_id}/validate", status_code=202)
-def validate_case(case_id: CaseId, proc: Processor, runner: Runner) -> dict[str, Any]:
-    handle, _future = _start(case_id, proc, runner)
-    return {
-        "case_id": case_id,
-        "accepted": True,
-        "mode": "write" if proc.write else "dry_run",
-        "run_number": handle.run_number if handle else None,
-    }
-
-
+ 
+ 
 # A technical error recorded by the run, mapped back to the HTTP status its cause deserves.
 _ERROR_STATUS: dict[str, type[AppError]] = {
     "conflict": Conflict,
@@ -125,11 +120,12 @@ def _technical_error(detail: str | None) -> AppError:
 
 
 @router.post(
-    "/case/{case_id}/validate",
+    "/cases/{case_id}/validate",
     response_model=ValidateResponse,
     response_model_by_alias=True,
     responses={202: {"description": "Still running after VALIDATE_WAIT_SECONDS"}},
 )
+@traced
 async def validate_case_and_wait(
     case_id: CaseId,
     proc: Processor,
@@ -138,6 +134,9 @@ async def validate_case_and_wait(
 ) -> Any:
     started = time.monotonic()
     handle, future = await run_in_threadpool(_start, case_id, proc, runner)
+    run_key = handle.run_key if handle else None
+    mode = proc.writer.execution_mode
+    st = proc.writer.statuses
     log.info("case_validate_request: accepted write=%s", proc.write)
     try:
         # shield: a timeout here must not cancel the run, which keeps going in its pool.
@@ -146,41 +145,26 @@ async def validate_case_and_wait(
         )
     except TimeoutError:
         log.info("case_validate_request: still running after %ss", settings.validate_wait_seconds)
-        return JSONResponse(
-            status_code=202,
-            content={
-                "caseId": case_id,
-                "status": "VALIDATING",
-                "message": "Validation is still running; read the results when it ends.",
-            },
-        )
+        body = build_response(run_key, st.validating, mode)
+        return JSONResponse(status_code=202, content=body.model_dump(by_alias=True))
     if result is None:  # the runner swallowed a crash (already logged)
         raise UpstreamError("Validation could not finish (processing_error)")
     out = result.output
     if out.status == "ERROR":
         raise _technical_error(result.detail)
-    try:
-        rows = await run_in_threadpool(proc.repo.list_case_documents, case_id)
-    except AppError:  # the run succeeded; a missing document list must not hide the results
-        log.warning("case_validate_request: document list unavailable")
-        rows = []
-    body = build_response(
-        out,
-        mode=result.mode,
-        run_key=handle.run_key if handle else None,
-        documents=documents_from(rows),
-    )
+    status = st.review_pending if out.status == "COMPLETED" else st.validation_failed
     log.info(
-        "case_validate_request: done status=%s outcome=%s mode=%s seconds=%.1f",
-        out.status,
+        "case_validate_request: done status=%s outcome=%s write=%s seconds=%.1f",
+        status,
         out.outcome,
-        result.mode,
+        proc.write,
         time.monotonic() - started,
     )
-    return body
+    return build_response(run_key, status, mode)
 
 
 @router.get("/cases/{case_id}/runs/latest", response_model=BuildOutput)
+@traced
 def latest_run(case_id: CaseId, proc: Processor) -> BuildOutput:
     if proc.repo.get_case(case_id) is None:
         raise NotFound("Case not found")
@@ -191,6 +175,7 @@ def latest_run(case_id: CaseId, proc: Processor) -> BuildOutput:
 
 
 @router.get("/validation/rules")
+@traced
 def list_rules() -> dict[str, Any]:
     store = get_rules()
     return {
@@ -214,6 +199,7 @@ def list_rules() -> dict[str, Any]:
 
 
 @router.get("/validation/status")
+@traced
 def validation_status(settings: Annotated[Settings, Depends(get_settings)]) -> dict[str, Any]:
     return {
         "write_enabled": settings.validation_write_enabled,

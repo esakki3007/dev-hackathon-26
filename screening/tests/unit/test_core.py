@@ -4,9 +4,9 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.core.exceptions import InvalidRequest, RateLimited, Unauthorized
+from app.core.exceptions import InvalidRequest, RateLimited
 from app.core.logging import RedactingJsonFormatter
-from app.core.security import RateLimiter, check_api_key, validate_blob_name
+from app.core.security import RateLimiter, validate_blob_name
 
 
 def _settings(**kw):
@@ -63,26 +63,6 @@ def test_blob_name_ok(name):
 def test_blob_name_rejected(name):
     with pytest.raises(InvalidRequest):
         validate_blob_name(name)
-
-
-def test_api_key():
-    s = _settings()
-    check_api_key(s, "test-key")
-    for bad in (None, "", "wrong", "test-key "):
-        with pytest.raises(Unauthorized):
-            check_api_key(s, bad)
-
-
-def test_prod_without_key_denied(monkeypatch):
-    monkeypatch.delenv("APP_API_KEY")
-    monkeypatch.setenv("APP_ENV", "production")
-    with pytest.raises(Unauthorized):
-        check_api_key(_settings(), "anything")
-
-
-def test_dev_without_key_allowed(monkeypatch):
-    monkeypatch.delenv("APP_API_KEY")
-    check_api_key(_settings(), None)
 
 
 def test_rate_limiter():

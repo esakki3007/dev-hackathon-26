@@ -43,7 +43,7 @@ from app.core.exceptions import (
 )
 from app.core.security import validate_blob_name
 from app.db.repository import CaseRepository, coerce_key
-from app.db.validation_writer import ResultRow, RunHandle, ValidationWriter, rule_message
+from app.db.validation_writer import ResultRow, RunHandle, ValidationWriter
 from app.extraction.models import ExtractedDocument, ExtractionStatus, TechnicalError
 from app.extraction.service import ExtractionService
 from app.storage.blob_client import BlobStorage
@@ -51,10 +51,12 @@ from app.validation.census import texas_count
 from app.validation.constants import DEFAULT_PRECEDENCE, Outcome
 from app.validation.engine import run_rules
 from app.validation.facts import Prefill, facts_from_source, has_prefill_sheets, load_prefill
+from app.validation.field_results import build_field_rows
 from app.validation.models import RuleStatus
 from app.validation.output import (
     BuildOutput,
     ExtractionInfo,
+    FieldResultRow,
     RuleRow,
     completed_output,
     failed_output,
@@ -198,7 +200,7 @@ class CaseProcessor:
                 extraction=stop.extraction, detail=stop.detail,
             )  # fmt: skip
             rows = [
-                ResultRow(c.code, c.result.value, c.message, f"{c.code} Pre-check")
+                ResultRow(c.code, c.result.value, c.message, f"{c.code} Pre-check", store=False)
                 for c in checks
                 if c.failed
             ]
@@ -268,12 +270,13 @@ class CaseProcessor:
             case_id, grounding.facts, prefill, census_tx=census.texas, census_detail=census.detail
         )
         name_col = self.repo.case_name_column()
+        case_name = None if name_col is None else (case_row or {}).get(name_col.name)
         checks += stage_c(
             grounding=grounding,
             facts=facts,
             prefill=prefill,
             sit_states=set(self.store.sit),
-            case_name=None if name_col is None else (case_row or {}).get(name_col.name),
+            case_name=case_name,
         )
         if any(c.failed for c in checks):
             raise _Stop(info)
@@ -286,24 +289,32 @@ class CaseProcessor:
             source_facts=grounding.facts.model_dump(mode="json"),
             extraction=info,
         )
-        rows = [
-            ResultRow(
-                r.rule_id,
-                r.result.value,
-                rule_message(r.message, r.changes),
-                f"{r.rule_id} {r.topic}",
+        field_rows = build_field_rows(report.rules, facts, case_name)
+        for gap in field_rows.gaps:
+            log.info("result field gap: %s", gap)
+        rows = field_rows.rows
+        output.field_results = [
+            FieldResultRow(
+                rule_id=r.code, result=r.result, message=r.message, title=r.title,
+                description=r.description, cp=r.cp,
             )
-            for r in report.rules
-        ]
+            for r in rows
+        ]  # fmt: skip
         rows += [
-            ResultRow(c.code, c.result.value, c.message, f"{c.code} Pre-check")
+            ResultRow(c.code, c.result.value, c.message, f"{c.code} Pre-check", store=False)
             for c in checks
             if c.result is RuleStatus.WARNING
         ]
         product = None if product_col is None else (case_row or {}).get(product_col.name)
         if "DENTAL" in rule_sets(product) and "DENTAL" not in AVAILABLE_RULE_SETS:
             rows.append(
-                ResultRow("DEN-00", "NOT_EVALUATED", DENTAL_NOT_EVALUATED, "DEN-00 Dental rules")
+                ResultRow(
+                    "DEN-00",
+                    "NOT_EVALUATED",
+                    DENTAL_NOT_EVALUATED,
+                    "DEN-00 Dental rules",
+                    store=False,
+                )
             )
             output.open_items.append(DENTAL_NOT_EVALUATED)
             output.rule_results.append(

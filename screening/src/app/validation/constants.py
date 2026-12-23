@@ -7,8 +7,6 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-RULE_IDS = tuple(f"VIS-R{n:02d}" for n in range(1, 15))
-
 # Order the rules are evaluated in (spec section 9). VIS-R08 runs after VIS-R11 because a Vision
 # Access CP whose schedule VIS-R11 changes to H can then need the contact lens maximum.
 EVALUATION_ORDER = (

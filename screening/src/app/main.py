@@ -12,7 +12,6 @@ from app.core.logging import setup_logging
 from app.core.security import RateLimiter
 from app.db.repository import CaseRepository
 from app.extraction.base import ExtractionLimits
-from app.extraction.runner import RunCache
 from app.extraction.service import ExtractionService
 from app.middleware import RequestContext, _err, install_handlers
 from app.validation.factory import (
@@ -35,7 +34,6 @@ async def lifespan(app: FastAPI):
             max_pdf_pages=s.extraction_max_pdf_pages, max_sheet_cells=s.extraction_max_sheet_cells
         )
     )
-    app.state.runs = RunCache(s.extraction_result_cache_size)
     app.state.cases = CaseRepository(app.state.sql)
     app.state.processor = build_processor(
         s,
@@ -91,7 +89,7 @@ def create_app() -> FastAPI:
             CORSMiddleware,
             allow_origins=s.cors_list,
             allow_methods=["GET", "POST"],
-            allow_headers=["X-API-Key"],
+            allow_headers=["Content-Type"],
         )
     install_handlers(app)
     app.add_exception_handler(

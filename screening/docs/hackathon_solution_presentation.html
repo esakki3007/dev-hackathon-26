@@ -289,7 +289,7 @@ body:not(.present) .progress{display:none}
     <li><b>Upload the case</b>
       <dl class="meta"><dt>Who</dt><dd>User on the dashboard; Fastify backend</dd><dt>Input</dt><dd>Case name, product (VISION / ALL / DENTAL), Case Profile, Sold Quote, Employee Census, optional Supporting Guidance</dd><dt>Processing</dt><dd>File type checks per category; Blob upload</dd><dt>Output</dt><dd>Blobs at <code>{CaseId}/{category}/{documentId}.{ext}</code></dd><dt>Database</dt><dd>INSERT <code>Cases</code> (Status UPLOADED), <code>CaseDocuments</code>, <code>AuditLogs</code> CASE_UPLOADED</dd><dt>Errors</dt><dd>Missing required document or wrong type: upload refused</dd></dl></li>
     <li><b>Trigger validation</b>
-      <dl class="meta"><dt>Who</dt><dd>Dashboard "Run validation" (after patch) or Python poller</dd><dt>Input</dt><dd>CaseId</dd><dt>Processing</dt><dd><code>POST /cases/{id}/validate</code> with <code>X-API-Key</code>; returns 202 at once</dd><dt>Database</dt><dd>Compare-and-set: <code>Cases.Status</code> UPLOADED → VALIDATING; INSERT <code>ValidationRuns</code> (RUNNING, ExecutionMode PYTHON_AGENT), <code>AuditLogs</code> VALIDATION_STARTED</dd><dt>Errors</dt><dd>404 unknown case · 409 already running · 422 product not allowed · 401 bad key</dd></dl></li>
+      <dl class="meta"><dt>Who</dt><dd>Dashboard "Run validation" (after patch) or Python poller</dd><dt>Input</dt><dd>CaseId</dd><dt>Processing</dt><dd><code>POST /cases/{id}/validate</code> (no API key); waits and returns <code>{validationRunId, status, executionMode}</code>, or 202 after the wait limit</dd><dt>Database</dt><dd>Compare-and-set: <code>Cases.Status</code> UPLOADED → VALIDATING; INSERT <code>ValidationRuns</code> (RUNNING, ExecutionMode DEMO_STUB), <code>AuditLogs</code> VALIDATION_STARTED</dd><dt>Errors</dt><dd>404 unknown case · 409 already running · 422 product not allowed</dd></dl></li>
     <li><b>Stage A pre-checks</b>
       <dl class="meta"><dt>Who</dt><dd>Python</dd><dt>Processing</dt><dd>PRE-01..05: case exists, product, required documents, no duplicates, every blob exists and fits the size limit</dd><dt>Errors</dt><dd>A FAIL stops the case before any download or model call</dd></dl></li>
     <li><b>Download and extract</b>
@@ -465,7 +465,7 @@ body:not(.present) .progress{display:none}
 
       <rect x="800" y="20" width="280" height="110" rx="8" fill="#fff" stroke="#0f7c86" stroke-width="1.5"/>
       <rect x="800" y="20" width="280" height="26" rx="8" fill="#0f7c86"/><text x="812" y="38" fill="#fff" font-weight="700" font-size="13">ValidationRuns</text>
-      <text x="812" y="64">ValidationRunId (PK) · CaseId (FK)</text><text x="812" y="82">Status · ExecutionMode (PYTHON_AGENT)</text><text x="812" y="100">CreatedAt</text>
+      <text x="812" y="64">ValidationRunId (PK) · CaseId (FK)</text><text x="812" y="82">Status · ExecutionMode (DEMO_STUB)</text><text x="812" y="100">CreatedAt</text>
 
       <rect x="800" y="200" width="280" height="130" rx="8" fill="#fff" stroke="#0f7c86" stroke-width="1.5"/>
       <rect x="800" y="200" width="280" height="26" rx="8" fill="#0f7c86"/><text x="812" y="218" fill="#fff" font-weight="700" font-size="13">ValidationResults</text>
@@ -598,7 +598,7 @@ body:not(.present) .progress{display:none}
       <tr><th>Area</th><th>Control</th></tr>
       <tr><td>Configuration</td><td>All settings from <code>.env</code> (gitignored) or container secrets. Startup refuses missing required values</td></tr>
       <tr><td>Secrets</td><td>SQL password, storage key, AI key and API key held as SecretStr and masked in logs; never returned by an endpoint</td></tr>
-      <tr><td>API authentication</td><td><code>X-API-Key</code> on all case and validation routes; required in production; the dashboard calls server-to-server</td></tr>
+      <tr><td>API authentication</td><td>No API key; the dashboard calls server-to-server. Add network-level or token authentication before production</td></tr>
       <tr><td>SQL</td><td>Parameterised statements only; encrypted connection with certificate validation; table and column allowlist for writes; no deletes or schema changes</td></tr>
       <tr><td>Blob</td><td>Reads limited to the configured container; size limit; signature check before parsing</td></tr>
     </table>
@@ -635,9 +635,9 @@ body:not(.present) .progress{display:none}
   </svg>
   <table>
     <tr><th>Item</th><th>Plan</th></tr>
-    <tr><td>Build</td><td><code>az acr build</code> from <code>Dockerfile.fullstack</code> (no local Docker needed)</td></tr>
-    <tr><td>Run</td><td><code>az containerapp create</code> in the same environment as the dashboard; internal ingress on port 8000</td></tr>
-    <tr><td>Configuration</td><td>Env vars from <code>.env.example</code>; SQL password, storage connection string, AI key and API key as container secrets</td></tr>
+    <tr><td>Build</td><td><code>az acr build</code> from the <code>Dockerfile</code> (no local Docker needed)</td></tr>
+    <tr><td>Run</td><td><code>az containerapp create</code> in the same environment as the dashboard; internal ingress on port 8080</td></tr>
+    <tr><td>Configuration</td><td>Env vars from <code>.env.example</code>; SQL password, storage connection string, and AI key as container secrets</td></tr>
     <tr><td>Health</td><td>Container health check on <code>/health</code>; <code>/ready</code> checks SQL and Blob; <code>/validation/status</code> shows worker, writes and model name</td></tr>
     <tr><td>Rollout</td><td>First with <code>VALIDATION_WRITE_ENABLED=false</code> (dry run), then writes on after one verified case</td></tr>
   </table>

@@ -19,6 +19,8 @@ MAX_PAGES_PER_DOCUMENT = 30
 VISION_MAX_PAGES = 10
 
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_SPACES_RE = re.compile(r"[ \t\u00a0]+")
+_BLANK_LINES_RE = re.compile(r"\n\s*\n+")
 _MASKS = (
     (re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b"), "[EMAIL]"),
     (re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "[SSN]"),
@@ -28,9 +30,12 @@ _MASKS = (
 
 
 def mask_text(text: str) -> str:
+    """Masks personal data, removes control characters and collapses runs of spaces and blank
+    lines (fewer tokens; the grounding check ignores whitespace, so quotes still match)."""
     for rx, label in _MASKS:
         text = rx.sub(label, text)
-    return _CONTROL_RE.sub(" ", text)
+    text = _SPACES_RE.sub(" ", _CONTROL_RE.sub(" ", text))
+    return _BLANK_LINES_RE.sub("\n\n", "\n".join(line.strip() for line in text.split("\n"))).strip()
 
 
 @dataclass

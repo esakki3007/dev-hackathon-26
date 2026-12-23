@@ -1,4 +1,4 @@
-# Validation: pre-checks, rules, outcome and output
+# Validation rules, pre-checks and output
 
 One run validates one Vision case. The per-rule definitions are in
 [vision_rules.md](../src/app/validation/rules/vision_rules.md). This page covers everything
@@ -24,7 +24,7 @@ after a Stage A or Stage B failure. A WARNING is recorded and the run continues.
 | PRE-03 | A | A Case Profile and a Sold Quote are in CaseDocuments |
 | PRE-04 | A | No duplicate Case Profile, Sold Quote or Phoenix pre-fill |
 | PRE-05 | A | Every blob exists, is not empty and is at most `MAX_DOCUMENT_MB` |
-| PRE-06 | B | A Phoenix pre-fill with CP rows was found (see open questions) |
+| PRE-06 | B | A Phoenix pre-fill workbook with CP rows was found (upload it as Supporting Guidance) |
 | PRE-07 | B | Each file's signature matches its extension |
 | PRE-08 | B | No file is encrypted, corrupt or unsupported |
 | PRE-09 | B | Each PDF has a text layer. Without one, pages are rendered and sent as images (WARNING). FAIL when they cannot be rendered |
@@ -58,11 +58,11 @@ WARNING is listed in `outcome_reasons`.
 
 ## Run endings
 
-| Ending | When | ValidationResults | Case status | Run status | Audit |
-|---|---|---|---|---|---|
-| COMPLETED | Rules ran | 14 rule rows + one row per pre-check WARNING | `STATUS_REVIEW_PENDING` | COMPLETED | DOCUMENTS_EXTRACTED, VALIDATION_COMPLETED |
-| FAILED | A pre-check failed, the model output failed validation twice, or the model refused | One row per failed pre-check | `STATUS_VALIDATION_FAILED` | FAILED | VALIDATION_FAILED |
-| ERROR | SQL, Blob or model call still failing after retries, or no model configured (`AI_ENABLED=false`) | none | `STATUS_ERROR` (can be re-run) | FAILED | VALIDATION_ERROR |
+| Ending | When | ValidationResults | Case status | API `status` |
+|---|---|---|---|---|
+| COMPLETED | Rules ran | One row per approved field and rule | `STATUS_REVIEW_PENDING` | REVIEW_REQUIRED |
+| FAILED | A pre-check failed, or the model refused or returned invalid output | None (reasons in Exceptions and AuditLogs) | `STATUS_VALIDATION_FAILED` | BLOCKED |
+| ERROR | SQL, Blob or model still failing after retries, or the model is off | None | `STATUS_ERROR` (can be re-run) | HTTP 5xx |
 
 Every run starts with VALIDATION_STARTED. Reads (SQL queries, blob downloads, the output blob
 upload) are retried 3 times with exponential back-off (tenacity). Write transactions (the claim,
@@ -76,19 +76,16 @@ uploaded, failed or error status. A case in VALIDATING, or one waiting for revie
 
 ## BuildOutput (`validation/output.py`)
 
-Schema version 1.0, saved to `{CaseId}/outputs/run-{RunNumber}.json` before the SQL
-transaction. Fields: `schema_version, case_id, run_number, status, plan_number, planholder,
-processed_at, outcome, outcome_label, outcome_reasons, routing_note, onboarder_question,
-decisions, field_changes, cps_to_create, rule_results, prechecks, source_facts, open_items,
-extraction, summary`.
-
-`status` (COMPLETED, FAILED, ERROR) and `prechecks` are additions to the spec example, so a
-failed run has the same shape and says what to fix. The `summary` is built from a template, not
-by the model. Every output says it is a recommendation that a reviewer approves.
+The full result of a run, saved to `{CaseId}/outputs/{ValidationRunId}.json` before the SQL
+transaction and returned by `GET /cases/{case_id}/runs/latest`. It holds the outcome and its
+reasons, decisions, field changes, CPs to create, rule and pre-check results, field results, the
+extracted source facts with evidence, open items, matching counts and a template-built summary.
+A failed run has the same shape and says what to fix. Every output is a recommendation that a
+reviewer approves.
 
 ## Tests
 
 `tests/unit/validation/`: `test_engine.py` (25 golden cases and edge cases), `test_prechecks.py`,
-`test_agent.py` (document text, mocked model, grounding, client), `test_pipeline.py` (the whole
+`test_agent.py` (document text, mocked model, grounding, client), `test_field_results.py`, `test_pipeline.py` (the whole
 run with fakes, including FAILED and ERROR paths), `test_writer.py`, `test_worker.py`
 (concurrency and two racing pollers).

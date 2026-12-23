@@ -11,7 +11,6 @@ class Settings(BaseSettings):
     )
 
     app_env: str = "development"
-    app_api_key: SecretStr | None = None
     log_level: str = "INFO"
     request_timeout_seconds: int = Field(30, ge=1, le=300)
     rate_limit_per_minute: int = Field(120, ge=1)
@@ -47,7 +46,6 @@ class Settings(BaseSettings):
     # Extraction limits (optional; defaults keep behaviour bounded).
     extraction_max_pdf_pages: int = Field(500, ge=1, le=5000)
     extraction_max_sheet_cells: int = Field(50_000, ge=1, le=1_000_000)
-    extraction_result_cache_size: int = Field(50, ge=1, le=1000)
 
     # LLM extraction (the only LLM step). The repo's Anthropic client is reused.
     # Off by default: case documents are sent to the model provider only when this is true.
@@ -88,7 +86,7 @@ class Settings(BaseSettings):
     max_concurrent_cases: int = Field(2, ge=1, le=16)
     stale_claim_minutes: int = Field(30, ge=5, le=1440)
     max_document_mb: int = Field(20, ge=1, le=500)
-    # POST /case/{id}/validate waits this long for the run, then answers 202 and lets it finish.
+    # POST /cases/{id}/validate waits this long for the run, then answers 202 and lets it finish.
     validate_wait_seconds: int = Field(120, ge=5, le=600)
     # Products processed, comma-separated. VISION -> Vision rules, DENTAL -> Dental rules, ALL ->
     # both. The reference documents define no Dental rules, so Dental is recorded NOT_EVALUATED.
@@ -101,6 +99,8 @@ class Settings(BaseSettings):
     status_validation_failed: str = "VALIDATION_FAILED"
     status_error: str = "VALIDATION_ERROR"
     run_status_running: str = "RUNNING"
+    # ValidationRuns.ExecutionMode and the "executionMode" in the validate response.
+    validation_execution_mode: str = Field("DEMO_STUB", min_length=1, max_length=30)
     run_status_completed: str = "COMPLETED"
     run_status_failed: str = "FAILED"
 
@@ -179,8 +179,6 @@ class Settings(BaseSettings):
         for part in conn.split(";"):
             if part.startswith("AccountKey="):
                 vals.append(part.removeprefix("AccountKey="))
-        if self.app_api_key:
-            vals.append(self.app_api_key.get_secret_value())
         for key in (self.ai_api_key, self.azure_openai_api_key):
             if key:
                 vals.append(key.get_secret_value())

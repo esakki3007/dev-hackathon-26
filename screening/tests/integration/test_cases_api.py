@@ -1,6 +1,5 @@
 """FastAPI contract tests for case and extraction endpoints, using fakes (no Azure)."""
 
-import re
 from pathlib import Path
 
 import pytest
@@ -104,21 +103,6 @@ def api(client):
     return client
 
 
-def test_new_routes_require_api_key(api):
-    for method, path in [
-        ("get", f"/cases/{CASE_GUID}"),
-        ("get", f"/cases/{CASE_GUID}/documents"),
-        ("get", f"/cases/{CASE_GUID}/history?kind=audit"),
-        ("post", f"/cases/{CASE_GUID}/extractions"),
-        ("get", "/extractions/" + "a" * 32),
-        ("get", f"/cases/{CASE_GUID}/extractions/latest"),
-        ("get", "/extract/blob?name=a/b.pdf"),
-        ("get", "/extract/blob/properties?name=a/b.pdf"),
-        ("get", "/sql/schema"),
-    ]:
-        assert getattr(api, method)(path).status_code == 401, path
-
-
 def test_get_case_returns_row_with_json_safe_values(api):
     r = api.get(f"/cases/{CASE_GUID}", headers=KEY)
     assert r.status_code == 200
@@ -166,28 +150,6 @@ def test_history_bytes_are_not_returned(api):
     assert r.json()["items"][0]["Blob"] == "<binary 2 bytes>"
 
 
-def test_full_case_extraction_run_and_cache(api):
-    r = api.post(f"/cases/{CASE_GUID}/extractions", headers=KEY)
-    assert r.status_code == 200, r.text
-    run = r.json()
-    assert re.fullmatch(r"[0-9a-f]{32}", run["extraction_id"])
-    case = run["case"]
-    assert case["case_id"] == CASE_GUID
-    types = [d["document_type"] for d in case["documents"]]
-    assert types == ["CASE_PROFILE", "SOLD_QUOTE"]
-    profile = case["documents"][0]
-    assert profile["extraction_status"] == "COMPLETED"
-    policy = [f for f in profile["content"]["fields"] if f["field_name"] == "Policy_Number"]
-    assert policy and policy[0]["value"] == "90000100" and policy[0]["source"]["page"] == 2
-    # Situs state is not stated in the Case Profile: reported as missing evidence, not inferred.
-    assert any(m["field_name"] == "Situs_State" for m in case["missing_evidence"])
-
-    got = api.get(f"/extractions/{run['extraction_id']}", headers=KEY)
-    assert got.status_code == 200 and got.json()["extraction_id"] == run["extraction_id"]
-    latest = api.get(f"/cases/{CASE_GUID}/extractions/latest", headers=KEY)
-    assert latest.json()["extraction_id"] == run["extraction_id"]
-
-
 def _keys(node, out):
     if isinstance(node, dict):
         for k, v in node.items():
@@ -197,90 +159,6 @@ def _keys(node, out):
         for v in node:
             _keys(v, out)
     return out
-
-
-def test_extraction_response_has_no_business_outcome_fields(api):
-    """Output keys carry only read data. Source text may contain any words, so values are
-    not searched; field names are."""
-    body = api.post(f"/cases/{CASE_GUID}/extractions", headers=KEY).json()
-    keys = {k.lower() for k in _keys(body, set())}
-    for forbidden in (
-        "outcome",
-        "decision",
-        "approv",
-        "route",
-        "kick",
-        "vis_r",
-        "command",
-        "update",
-        "phoenix",
-        "zeus",
-    ):
-        assert not any(forbidden in k for k in keys), forbidden
-
-
-def test_missing_and_too_large_blobs_are_isolated_per_document(api):
-    api.app.state.blobs = FakeBlobStore(
-        {f"{CASE_GUID}/soldQuote/sq.pdf": QUOTE_PDF},
-        missing=[f"{CASE_GUID}/caseProfile/cp.pdf"],
-    )
-    r = api.post(f"/cases/{CASE_GUID}/extractions", headers=KEY)
-    assert r.status_code == 200
-    docs = {d["document_type"]: d for d in r.json()["case"]["documents"]}
-    assert docs["CASE_PROFILE"]["extraction_status"] == "FAILED"
-    assert docs["CASE_PROFILE"]["errors"][0]["code"] == "BLOB_NOT_FOUND"
-    assert docs["SOLD_QUOTE"]["extraction_status"] == "COMPLETED"
-    # Nothing is claimed as missing for a document that was never read.
-    assert not any(
-        m["document_type"] == "CASE_PROFILE" for m in r.json()["case"]["missing_evidence"]
-    )
-
-
-def test_too_large_blob_is_reported_not_downloaded(api):
-    api.app.state.blobs = FakeBlobStore(
-        {f"{CASE_GUID}/caseProfile/cp.pdf": CASE_PDF, f"{CASE_GUID}/soldQuote/sq.pdf": QUOTE_PDF},
-        too_large=[f"{CASE_GUID}/caseProfile/cp.pdf"],
-    )
-    r = api.post(f"/cases/{CASE_GUID}/extractions", headers=KEY)
-    docs = {d["document_type"]: d for d in r.json()["case"]["documents"]}
-    assert docs["CASE_PROFILE"]["errors"][0]["code"] == "BLOB_TOO_LARGE"
-
-
-def test_wrong_folder_content_is_flagged_by_identifier_check(api):
-    # A file in the caseProfile folder that is really a sold quote: identifiers are absent.
-    api.app.state.cases = FakeRepo(
-        docs=[
-            {
-                "document_id": 9,
-                "document_type": "CASE_PROFILE",
-                "document_type_source": "BLOB_PATH",
-                "blob_name": f"{CASE_GUID}/caseProfile/wrong.pdf",
-                "row": {},
-            },
-        ]
-    )
-    api.app.state.blobs = FakeBlobStore({f"{CASE_GUID}/caseProfile/wrong.pdf": QUOTE_PDF})
-    body = api.post(f"/cases/{CASE_GUID}/extractions", headers=KEY).json()
-    checks = {c["name"]: c for c in body["case"]["technical_checks"]}
-    assert checks["REQUIRED_IDENTIFIERS_PRESENT"]["status"] == "WARN"
-    assert "Policy_Number" in checks["REQUIRED_IDENTIFIERS_PRESENT"]["detail"]
-
-
-def test_duplicate_content_across_types_is_flagged(api):
-    api.app.state.blobs = FakeBlobStore(
-        {
-            f"{CASE_GUID}/caseProfile/cp.pdf": QUOTE_PDF,
-            f"{CASE_GUID}/soldQuote/sq.pdf": QUOTE_PDF,
-        }
-    )
-    body = api.post(f"/cases/{CASE_GUID}/extractions", headers=KEY).json()
-    names = [c["name"] for c in body["case"]["technical_checks"]]
-    assert "DUPLICATE_CONTENT" in names
-
-
-def test_unknown_run_and_latest_are_404(api):
-    assert api.get("/extractions/" + "b" * 32, headers=KEY).status_code == 404
-    assert api.get(f"/cases/{CASE_GUID}x/extractions/latest", headers=KEY).status_code == 404
 
 
 def test_extract_single_blob_and_properties(api):
@@ -301,9 +179,3 @@ def test_invalid_blob_name_is_rejected_before_storage(api):
 def test_schema_report_endpoint(api):
     r = api.get("/sql/schema", headers=KEY)
     assert r.status_code == 200 and set(r.json()) == {"tables", "roles", "unresolved"}
-
-
-def test_rate_guarantee_conflict_surfaces_for_review(api):
-    body = api.post(f"/cases/{CASE_GUID}/extractions", headers=KEY).json()
-    conflicts = [c["field_name"] for c in body["case"]["conflicts"]]
-    assert "Rate_Guarantee_Term" in conflicts
