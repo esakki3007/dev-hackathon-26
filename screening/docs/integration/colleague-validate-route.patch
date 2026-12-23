@@ -1,0 +1,198 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index 7b6d2f8..e831ecf 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -9,3 +9,7 @@ AZURE_STORAGE_CONNECTION_STRING=
+ AZURE_STORAGE_ACCOUNT_URL=https://yourstorageaccount.blob.core.windows.net
+ AZURE_STORAGE_CONTAINER=plan-build-documents
+ MAX_FILE_SIZE_MB=10
++# Python Vision Plan Build Agent (validation). Server to server only.
++PYTHON_API_URL=http://localhost:8000
++PYTHON_API_KEY=
++PYTHON_TIMEOUT_MS=120000
+diff --git a/backend/src/config/env.ts b/backend/src/config/env.ts
+index eed5bea..732cc5c 100644
+--- a/backend/src/config/env.ts
++++ b/backend/src/config/env.ts
+@@ -10,5 +10,8 @@ export const env = {
+   storageConnectionString: process.env.AZURE_STORAGE_CONNECTION_STRING || '',
+   storageAccountUrl: process.env.AZURE_STORAGE_ACCOUNT_URL || '',
+   storageContainer: process.env.AZURE_STORAGE_CONTAINER || 'plan-build-documents',
++  pythonApiUrl: (process.env.PYTHON_API_URL || 'http://localhost:8000').replace(/\/+$/, ''),
++  pythonApiKey: process.env.PYTHON_API_KEY || '',
++  pythonTimeoutMs: Number(process.env.PYTHON_TIMEOUT_MS || 120000),
+   maxFileSize: Number(process.env.MAX_FILE_SIZE_MB || 10) * 1024 * 1024
+ };
+diff --git a/backend/src/modules/validation/routes.ts b/backend/src/modules/validation/routes.ts
+index 425652b..ba30816 100644
+--- a/backend/src/modules/validation/routes.ts
++++ b/backend/src/modules/validation/routes.ts
+@@ -1,34 +1,27 @@
+ import { FastifyInstance } from 'fastify';
+-import { randomUUID } from 'node:crypto';
+ import { db, sql } from '../../plugins/database.js';
++import { env } from '../../config/env.js';
+ 
+ export async function validationRoutes(app: FastifyInstance) {
++  // Validation is done by the Python Vision Plan Build Agent. It claims the case, reads the
++  // documents from Blob, runs the business rules and writes ValidationRuns, ValidationResults,
++  // Exceptions, AuditLogs and the Case status. This route waits for it and passes the result on;
++  // the GET routes below read what it wrote. The API key stays on the server.
+   app.post<{ Params: { caseId: string } }>('/api/cases/:caseId/validate', async (req, reply) => {
+-    const caseId = req.params.caseId;
+-    const caseRow = await db().request().input('id', sql.UniqueIdentifier, caseId).query(`SELECT CaseId,Status FROM Cases WHERE CaseId=@id`);
+-    if (!caseRow.recordset[0]) return reply.code(404).send({ success: false, message: 'Case not found' });
+-    const docs = await db().request().input('id', sql.UniqueIdentifier, caseId).query(`SELECT Category FROM CaseDocuments WHERE CaseId=@id`);
+-    const categories = new Set(docs.recordset.map((x: any) => x.Category));
+-    const required = ['caseProfile', 'soldQuote', 'employeeCensus'];
+-    const missing = required.filter(x => !categories.has(x));
+-    const runId = randomUUID();
+-    const status = missing.length ? 'BLOCKED' : 'REVIEW_REQUIRED';
+-    const tx = new sql.Transaction(db()); await tx.begin();
++    let res: Response;
+     try {
+-      await new sql.Request(tx).input('id', sql.UniqueIdentifier, runId).input('caseId', sql.UniqueIdentifier, caseId).input('status', sql.VarChar(30), status).input('mode', sql.VarChar(30), 'DEMO_STUB').query(`INSERT INTO ValidationRuns(ValidationRunId,CaseId,Status,ExecutionMode) VALUES(@id,@caseId,@status,@mode)`);
+-      const results = [
+-        { rule: 'DOC-001', title: 'Required documents present', result: missing.length ? 'FAIL' : 'PASS', detail: missing.length ? `Missing: ${missing.join(', ')}` : 'Required upload categories are present.' },
+-        { rule: 'AI-001', title: 'Sold plan extraction', result: 'PENDING', detail: 'Awaiting Python extraction service integration.' },
+-        { rule: 'CFG-001', title: 'Phoenix / Zeus configuration comparison', result: 'PENDING', detail: 'Awaiting structured extraction and reference configuration.' },
+-        { rule: 'STATE-001', title: 'State-specific requirements', result: 'PENDING', detail: 'Awaiting census extraction and applicable state rules.' }
+-      ];
+-      for (const item of results) await new sql.Request(tx).input('run', sql.UniqueIdentifier, runId).input('rule', sql.VarChar(50), item.rule).input('title', sql.NVarChar(200), item.title).input('result', sql.VarChar(20), item.result).input('detail', sql.NVarChar(sql.MAX), item.detail).query(`INSERT INTO ValidationResults(ValidationRunId,RuleCode,Title,Result,Details) VALUES(@run,@rule,@title,@result,@detail)`);
+-      if (missing.length) for (const item of missing) await new sql.Request(tx).input('caseId', sql.UniqueIdentifier, caseId).input('run', sql.UniqueIdentifier, runId).input('title', sql.NVarChar(200), 'Required document missing').input('severity', sql.VarChar(20), 'BLOCKER').input('description', sql.NVarChar(sql.MAX), `Upload the required ${item} document.`).query(`INSERT INTO Exceptions(CaseId,ValidationRunId,Title,Severity,Description,Status) VALUES(@caseId,@run,@title,@severity,@description,'OPEN')`);
+-      await new sql.Request(tx).input('caseId', sql.UniqueIdentifier, caseId).input('status', sql.VarChar(40), status).query(`UPDATE Cases SET Status=@status,UpdatedAt=SYSUTCDATETIME() WHERE CaseId=@caseId`);
+-      await new sql.Request(tx).input('caseId', sql.UniqueIdentifier, caseId).input('event', sql.NVarChar(100), 'VALIDATION_STARTED').input('details', sql.NVarChar(sql.MAX), JSON.stringify({ runId, executionMode: 'DEMO_STUB' })).query(`INSERT INTO AuditLogs(CaseId,EventType,Details) VALUES(@caseId,@event,@details)`);
+-      await tx.commit();
+-      return { success: true, data: { validationRunId: runId, status, executionMode: 'DEMO_STUB', message: 'Demo validation completed. Document extraction and business-rule checks are pending Python integration.' } };
+-    } catch (e) { await tx.rollback(); throw e; }
++      res = await fetch(`${env.pythonApiUrl}/case/${encodeURIComponent(req.params.caseId)}/validate`, {
++        method: 'POST',
++        headers: env.pythonApiKey ? { 'X-API-Key': env.pythonApiKey } : {},
++        signal: AbortSignal.timeout(env.pythonTimeoutMs)
++      });
++    } catch {
++      return reply.code(503).send({ success: false, message: 'Validation service is unavailable or timed out. Try again shortly.' });
++    }
++    const body: any = await res.json().catch(() => ({}));
++    if (res.status === 202) return reply.code(202).send({ success: true, data: { ...body, executionMode: 'PYTHON_AGENT' } });
++    if (!res.ok) return reply.code(res.status === 401 ? 502 : res.status).send({ success: false, message: body?.error?.message || 'Validation could not finish.' });
++    return { success: true, data: { ...body, executionMode: 'PYTHON_AGENT' } };
+   });
+ 
+   app.get<{ Params: { caseId: string } }>('/api/cases/:caseId/validation', async (req) => {
+diff --git a/frontend/src/app/app.component.html b/frontend/src/app/app.component.html
+index 57fbf6e..0c49fa5 100644
+--- a/frontend/src/app/app.component.html
++++ b/frontend/src/app/app.component.html
+@@ -38,15 +38,20 @@
+       <section *ngIf="page==='case'">
+         <div class="page-heading"><div><div class="eyebrow">CASE WORKSPACE</div><h1>{{ activeCaseName }}</h1><p>{{ activeCaseId }}</p></div><span class="status uploaded">{{ currentCase?.status || 'UPLOADED' }}</span></div>
+         <div class="panel"><div class="panel-head"><div><h2>Uploaded documents</h2><p>Files stored securely in Azure Blob Storage.</p></div></div><div class="document-list"><div class="document-item" *ngFor="let d of documents"><div class="doc-icon">▤</div><div><b>{{ d.fileName }}</b><span>{{ d.category }} · {{ formatSize(d.fileSize || 0) }}</span></div><span class="file-check">✓</span></div></div></div>
+-        <div class="action-panel"><div><h2>Ready to validate?</h2><p>Start the validation workflow. Document extraction is a separate Python integration step.</p></div><button class="primary-btn" [disabled]="busy" (click)="runValidation()">{{ busy ? 'Starting…' : 'Run validation →' }}</button></div>
++        <div class="action-panel"><div><h2>Ready to validate?</h2><p>The Python agent reads the documents, applies the business rules and records the result. This takes up to a minute.</p></div><button class="primary-btn" [disabled]="busy" (click)="runValidation()">{{ busy ? 'Validating… please wait' : 'Run validation →' }}</button></div>
+       </section>
+ 
+       <section *ngIf="page==='validation'">
+         <div class="page-heading"><div><div class="eyebrow">CASE WORKFLOW / STEP 2</div><h1>Validation &amp; Exceptions</h1><p>Review document readiness, rule outcomes and items requiring attention.</p></div><button class="ghost-btn" (click)="loadValidation()">↻ Refresh results</button></div>
+-        <div class="info-banner warning-banner"><span class="info-icon">i</span><span>Demo validation mode: required document presence is checked. AI extraction, state rules and Phoenix / Zeus comparisons are pending Python integration.</span></div>
+-        <div class="summary-row" *ngIf="validation"><div class="summary-box"><span>RUN STATUS</span><b>{{ validation.status }}</b></div><div class="summary-box"><span>EXECUTION MODE</span><b>{{ validation.executionMode }}</b></div><div class="summary-box"><span>RULE CHECKS</span><b>{{ validation.results?.length || 0 }}</b></div></div>
+-        <div class="panel"><div class="panel-head"><div><h2>Validation checks</h2><p>Rule-by-rule validation outcome.</p></div></div><div class="result-list"><div class="result-row" *ngFor="let r of validation?.results"><div class="result-symbol" [class.pass]="r.result==='PASS'" [class.fail]="r.result==='FAIL'">{{ r.result==='PASS' ? '✓' : r.result==='FAIL' ? '!' : '…' }}</div><div class="result-copy"><b>{{ r.title }}</b><span>{{ r.ruleCode }} · {{ r.details }}</span></div><span class="status" [ngClass]="statusClass(r.result)">{{ r.result }}</span></div><div class="empty" *ngIf="!validation">No validation run yet. Open a case and start validation.</div></div></div>
+-        <div class="panel" *ngIf="validation?.exceptions?.length"><div class="panel-head"><div><h2>Exceptions</h2><p>Issues that need resolution.</p></div></div><div class="result-list"><div class="result-row" *ngFor="let x of validation.exceptions"><div class="result-symbol fail">!</div><div class="result-copy"><b>{{ x.title }}</b><span>{{ x.description }}</span></div><span class="status fail">{{ x.severity }}</span></div></div></div>
++        <div class="info-banner" *ngIf="busy"><span class="info-icon">i</span><span>Validation is running. Documents are being read and checked; this can take up to a minute.</span></div>
++        <div class="info-banner" *ngIf="lastRun?.outcomeLabel"><span class="info-icon">i</span><span><b>{{ lastRun?.outcomeLabel }}</b> · {{ lastRun?.summary?.passedRules }} passed, {{ lastRun?.summary?.failedRules }} failed, {{ lastRun?.summary?.reviewRequired }} need a person · {{ lastRun?.fieldChanges?.length || 0 }} field change(s) proposed{{ lastRun?.cpsToCreate?.length ? ' · ' + lastRun?.cpsToCreate?.length + ' CP(s) to create' : '' }}. {{ lastRun?.summaryText }}</span></div>
++        <div class="info-banner warning-banner" *ngIf="lastRun && lastRun.status === 'FAILED'"><span class="info-icon">i</span><span>The document pre-checks stopped this run before the business rules. Fix the documents listed below and run validation again.</span></div>
++        <div class="summary-row" *ngIf="dryRun"><div class="summary-box"><span>RUN STATUS</span><b>{{ lastRun?.status }}</b></div><div class="summary-box"><span>EXECUTION MODE</span><b>PYTHON_AGENT (dry run)</b></div><div class="summary-box"><span>RULE CHECKS</span><b>{{ lastRun?.summary?.totalRules }}</b></div></div>
++        <div class="summary-row" *ngIf="validation && !dryRun"><div class="summary-box"><span>RUN STATUS</span><b>{{ validation.status }}</b></div><div class="summary-box"><span>EXECUTION MODE</span><b>{{ validation.executionMode }}</b></div><div class="summary-box"><span>RULE CHECKS</span><b>{{ validation.results?.length || 0 }}</b></div></div>
++        <div class="info-banner warning-banner" *ngIf="dryRun"><span class="info-icon">i</span><span>Dry run: these results are shown but not saved to the database.</span></div>
++        <div class="panel" *ngIf="dryRun"><div class="panel-head"><div><h2>Validation checks</h2><p>Rule-by-rule outcome of the run just finished.</p></div></div><div class="result-list"><div class="result-row" *ngFor="let r of runRows"><div class="result-symbol" [class.pass]="r.result==='PASS'" [class.fail]="r.result==='FAIL'">{{ r.result==='PASS' ? '✓' : r.result==='FAIL' ? '!' : '…' }}</div><div class="result-copy"><b>{{ r.ruleId }}</b><span>{{ r.reason }}</span></div><span class="status" [ngClass]="statusClass(r.result)">{{ r.result }}</span></div></div></div>
++        <div class="panel" *ngIf="!dryRun"><div class="panel-head"><div><h2>Validation checks</h2><p>Rule-by-rule validation outcome.</p></div></div><div class="result-list"><div class="result-row" *ngFor="let r of validation?.results"><div class="result-symbol" [class.pass]="r.result==='PASS'" [class.fail]="r.result==='FAIL'">{{ r.result==='PASS' ? '✓' : r.result==='FAIL' ? '!' : '…' }}</div><div class="result-copy"><b>{{ r.title }}</b><span>{{ r.ruleCode }} · {{ r.details }}</span></div><span class="status" [ngClass]="statusClass(r.result)">{{ r.result }}</span></div><div class="empty" *ngIf="!validation">No validation run yet. Open a case and start validation.</div></div></div>
++        <div class="panel" *ngIf="!dryRun && validation?.exceptions?.length"><div class="panel-head"><div><h2>Exceptions</h2><p>Issues that need resolution.</p></div></div><div class="result-list"><div class="result-row" *ngFor="let x of validation.exceptions"><div class="result-symbol fail">!</div><div class="result-copy"><b>{{ x.title }}</b><span>{{ x.description }}</span></div><span class="status fail">{{ x.severity }}</span></div></div></div>
+         <div class="bottom-actions"><button class="ghost-btn" (click)="go('case')">← Case details</button><button class="primary-btn" (click)="go('review')">Continue to review →</button></div>
+       </section>
+ 
+diff --git a/frontend/src/app/app.component.ts b/frontend/src/app/app.component.ts
+index 47522a4..b1b6d88 100644
+--- a/frontend/src/app/app.component.ts
++++ b/frontend/src/app/app.component.ts
+@@ -1,7 +1,7 @@
+ import { Component, inject } from '@angular/core';
+ import { CommonModule } from '@angular/common';
+ import { FormsModule } from '@angular/forms';
+-import { CaseApiService } from './case-api.service';
++import { CaseApiService, ValidateResult } from './case-api.service';
+ 
+ type Category = 'caseProfile' | 'soldQuote' | 'employeeCensus' | 'supportingGuidance';
+ interface UploadCard { key: Category; title: string; subtitle: string; hint: string; required: boolean; accept: string; icon: string; files: File[]; }
+@@ -11,7 +11,7 @@ export class AppComponent {
+   private api = inject(CaseApiService);
+   page = 'upload'; product = 'VISION'; caseName = '';
+   busy = false; notice = ''; noticeError = false; activeCaseId = ''; activeCaseName = '';
+-  cases: any[] = []; documents: any[] = []; validation: any = null; reviewData: any = null;
++  cases: any[] = []; documents: any[] = []; validation: any = null; reviewData: any = null; lastRun: ValidateResult | null = null;
+   comment = '';
+   cards: UploadCard[] = [
+     { key: 'caseProfile', title: 'Case Profile', subtitle: 'Digital onboarding and policy details', hint: 'PDF, DOCX · Max 10 MB', required: true, accept: '.pdf,.docx', icon: '▤', files: [] },
+@@ -23,6 +23,9 @@ export class AppComponent {
+   get inProgressCount() { return this.cases.filter(c => c.status !== 'APPROVED' && c.status !== 'REJECTED').length; }
+   get approvedCount() { return this.cases.filter(c => c.status === 'APPROVED').length; }
+   get requiredReady() { return this.cards.filter(c => c.required).every(c => c.files.length > 0); }
++  get dryRun() { return this.lastRun?.mode === 'DRY_RUN'; }
++  // Rows of the run just finished: the rules, plus any pre-check that did not pass.
++  get runRows() { const r = this.lastRun; return r ? [...(r.ruleResults || []), ...(r.prechecks || []).filter(p => p.result !== 'PASS')] : []; }
+   get currentCase() { return this.cases.find(c => c.caseId === this.activeCaseId); }
+ 
+   go(page: string) { this.page = page; this.notice = ''; if (page === 'dashboard') this.loadCases(); if (page === 'validation' && this.activeCaseId) this.loadValidation(); if (page === 'review' && this.activeCaseId) this.loadReview(); }
+@@ -49,7 +52,18 @@ export class AppComponent {
+   }
+   loadCases() { this.api.cases().subscribe({ next: r => this.cases = r.data || [], error: e => this.show(e.error?.message || 'Could not load cases.', true) }); }
+   openCase(c: any) { this.activeCaseId = c.caseId; this.activeCaseName = c.caseName; this.api.documents(c.caseId).subscribe({ next: r => this.documents = r.data || [] }); this.page = 'case'; }
+-  runValidation() { if (!this.activeCaseId) return; this.busy = true; this.api.validate(this.activeCaseId).subscribe({ next: r => { this.busy = false; this.show(r.data.message); this.loadValidation(); this.page = 'validation'; }, error: e => { this.busy = false; this.show(e.error?.message || 'Validation could not start.', true); } }); }
++  runValidation() {
++    if (!this.activeCaseId || this.busy) return;
++    this.busy = true; this.lastRun = null; this.notice = '';
++    this.api.validate(this.activeCaseId).subscribe({
++      next: r => {
++        this.busy = false; this.lastRun = r.data;
++        this.show(r.data.status === 'VALIDATING' ? 'Validation is still running. Refresh the results in a moment.' : `Validation finished: ${r.data.outcomeLabel || r.data.status}.`);
++        this.loadCases(); this.loadValidation(); this.page = 'validation';
++      },
++      error: e => { this.busy = false; this.show(e.error?.message || 'Validation could not finish. Try again.', true); }
++    });
++  }
+   loadValidation() { this.api.validation(this.activeCaseId).subscribe({ next: r => this.validation = r.data, error: e => this.show(e.error?.message || 'Could not load validation.', true) }); }
+   loadReview() { this.api.review(this.activeCaseId).subscribe({ next: r => this.reviewData = r.data, error: e => this.show(e.error?.message || 'Could not load review.', true) }); }
+   decide(action: 'approve' | 'reject') { if (!this.activeCaseId) return; this.busy = true; const call = action === 'approve' ? this.api.approve(this.activeCaseId, this.comment) : this.api.reject(this.activeCaseId, this.comment); call.subscribe({ next: r => { this.busy = false; this.show(`Case ${r.data.status.toLowerCase()}.`); this.comment = ''; this.loadReview(); this.loadCases(); }, error: e => { this.busy = false; this.show(e.error?.message || 'Could not save decision.', true); } }); }
+diff --git a/frontend/src/app/case-api.service.ts b/frontend/src/app/case-api.service.ts
+index bae8881..5fb4c1f 100644
+--- a/frontend/src/app/case-api.service.ts
++++ b/frontend/src/app/case-api.service.ts
+@@ -3,6 +3,20 @@ import { HttpClient } from '@angular/common/http';
+ import { Observable } from 'rxjs';
+ 
+ const API = 'http://localhost:3000/api';
++
++// What POST /api/cases/:id/validate returns once the Python agent has finished (data field).
++export interface ValidateResult {
++  caseId: string; validationRunId?: string | null; status: string; mode?: string; message?: string;
++  outcome?: string | null; outcomeLabel?: string | null;
++  summary?: { totalRules: number; passedRules: number; failedRules: number; reviewRequired: number; notEvaluated: number; prechecksFailed: number };
++  ruleResults?: { ruleId: string; result: string; reason: string }[];
++  prechecks?: { ruleId: string; result: string; reason: string }[];
++  fieldChanges?: { system: string; screen: string; cpNo?: string | null; field: string; oldValue?: string | null; newValue?: string | null; ruleId?: string | null; reason?: string | null }[];
++  cpsToCreate?: { cpNo: string; copyFromCp: string; state: string; ruleId: string }[];
++  documents?: { fileName: string; documentType?: string | null }[];
++  summaryText?: string;
++}
++
+ @Injectable({ providedIn: 'root' })
+ export class CaseApiService {
+   private http = inject(HttpClient);
+@@ -18,7 +32,7 @@ export class CaseApiService {
+   }
+   cases(): Observable<any> { return this.http.get<any>(`${API}/cases`); }
+   documents(id: string): Observable<any> { return this.http.get<any>(`${API}/cases/${id}/documents`); }
+-  validate(id: string): Observable<any> { return this.http.post<any>(`${API}/cases/${id}/validate`, {}); }
++  validate(id: string): Observable<{ success: boolean; data: ValidateResult }> { return this.http.post<{ success: boolean; data: ValidateResult }>(`${API}/cases/${id}/validate`, {}); }
+   validation(id: string): Observable<any> { return this.http.get<any>(`${API}/cases/${id}/validation`); }
+   review(id: string): Observable<any> { return this.http.get<any>(`${API}/cases/${id}/review`); }
+   approve(id: string, comment: string): Observable<any> { return this.http.post<any>(`${API}/cases/${id}/approve`, { comment }); }

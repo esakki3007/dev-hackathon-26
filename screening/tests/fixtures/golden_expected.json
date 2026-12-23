@@ -1,0 +1,685 @@
+{
+ "_about": "Spec section 11 golden table, one entry per case. Every change below was checked by hand against the 'Key changes' column of the spec. Blank values are null.",
+ "cases": {
+  "PB-001": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "01",
+     "Enroll_From_Date_1",
+     "1101",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enroll_To_Date_1",
+     "1130",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Transfer_Date_1",
+     "1201",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Lock_in_Period",
+     "12",
+     "0"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enrollment_No_of_Yrs",
+     "1",
+     null
+    ],
+    [
+     "VISBEN",
+     "01",
+     "Safety EyeCare",
+     "Y",
+     null
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-002": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [],
+   "cps_to_create": []
+  },
+  "PB-003": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "01",
+     "Enroll_To_Date_1",
+     "1215",
+     "0430"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-004": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "01",
+     "Enroll_From_Date_1",
+     "1201",
+     "1101"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enroll_To_Date_1",
+     "1231",
+     "1130"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-005": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "01",
+     "Enroll_From_Date_1",
+     "1201",
+     "1015"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enroll_To_Date_1",
+     "1231",
+     "1114"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Low_Vision_Ind",
+     "N",
+     "Y"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Low_Vision_Max_Amt",
+     "0",
+     "1000"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-006": {
+   "outcome": "ROUTE_TO_INITIAL_UW",
+   "changes": [
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-007": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "01",
+     "Enroll_From_Date_1",
+     "1201",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enroll_To_Date_1",
+     "1231",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Transfer_Date_1",
+     "0101",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Lock_in_Period",
+     "12",
+     "0"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enrollment_No_of_Yrs",
+     "1",
+     null
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-008": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "01",
+     "Enroll_From_Date_1",
+     "1201",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enroll_To_Date_1",
+     "1231",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Transfer_Date_1",
+     "0101",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Lock_in_Period",
+     "24",
+     "0"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enrollment_No_of_Yrs",
+     "2",
+     null
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-009": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VISBEN",
+     "01",
+     "Safety EyeCare",
+     "Y",
+     null
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-010": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": [
+    [
+     "02",
+     "01",
+     "TX"
+    ]
+   ]
+  },
+  "PB-011": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "01",
+     "Low_Vision_Ind",
+     "N",
+     "Y"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Low_Vision_Max_Amt",
+     "0",
+     "1000"
+    ],
+    [
+     "VSPP01",
+     "02",
+     "Low_Vision_Ind",
+     "N",
+     "Y"
+    ],
+    [
+     "VSPP01",
+     "02",
+     "Low_Vision_Max_Amt",
+     "0",
+     "1000"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": [
+    [
+     "03",
+     "01",
+     "TX"
+    ],
+    [
+     "04",
+     "02",
+     "TX"
+    ]
+   ]
+  },
+  "PB-012": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-013": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP03",
+     "01",
+     "Contact_Lens_Elective_Max",
+     "150",
+     "120"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-014": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-015": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "02",
+     "Out_of_Net_Max_Schedule",
+     "P",
+     "H"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-016": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "01",
+     "Low_Vision_Ind",
+     "N",
+     "Y"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Low_Vision_Max_Amt",
+     "0",
+     "1000"
+    ],
+    [
+     "VSPP01",
+     "02",
+     "Out_of_Net_Max_Schedule",
+     "P",
+     "H"
+    ],
+    [
+     "CPSPKG",
+     "02",
+     "Model_CP_No",
+     "02",
+     "01"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-017": {
+   "outcome": "KICK_OUT_MANUAL",
+   "changes": [
+    [
+     "VSPP01",
+     "02",
+     "Out_of_Net_Max_Schedule",
+     "P",
+     "H"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-018": {
+   "outcome": "COLLABORATE_WITH_ONBOARDER",
+   "changes": [
+    [
+     "VSPP01",
+     "02",
+     "Out_of_Net_Max_Schedule",
+     "P",
+     "H"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-019": {
+   "outcome": "KICK_OUT_MANUAL",
+   "changes": [
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-020": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ],
+    [
+     "ZEUS_CS",
+     null,
+     "CS_DATA_OPTIONS_Pos2",
+     null,
+     "D"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-021": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ],
+    [
+     "ZEUS_CS",
+     null,
+     "CS_DATA_OPTIONS_Pos2",
+     null,
+     "M"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-022": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VISBEN",
+     "01",
+     "Interim Ben Opt",
+     "Y",
+     null
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-023": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [
+    [
+     "VSPP01",
+     "01",
+     "Enroll_From_Date_1",
+     "1201",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enroll_To_Date_1",
+     "1231",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Transfer_Date_1",
+     "0101",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Lock_in_Period",
+     "12",
+     "0"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Enrollment_No_of_Yrs",
+     "1",
+     null
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Low_Vision_Ind",
+     "N",
+     "Y"
+    ],
+    [
+     "VSPP01",
+     "01",
+     "Low_Vision_Max_Amt",
+     "0",
+     "1000"
+    ],
+    [
+     "VSPP03",
+     "01",
+     "Contact_Lens_Elective_Max",
+     "150",
+     "120"
+    ],
+    [
+     "VISBEN",
+     "01",
+     "Safety EyeCare",
+     "Y",
+     null
+    ],
+    [
+     "VSPP01",
+     "02",
+     "Out_of_Net_Max_Schedule",
+     "P",
+     "H"
+    ],
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": [
+    [
+     "03",
+     "01",
+     "TX"
+    ],
+    [
+     "04",
+     "02",
+     "TX"
+    ]
+   ]
+  },
+  "PB-024": {
+   "outcome": "ROUTE_TO_INITIAL_UW",
+   "changes": [
+    [
+     "ZEUS_GR",
+     null,
+     "GR_OPTS_Pos16",
+     "H",
+     "I"
+    ]
+   ],
+   "cps_to_create": []
+  },
+  "PB-025": {
+   "outcome": "BUILD_COMPLETE_READY_FOR_QA",
+   "changes": [],
+   "cps_to_create": []
+  }
+ }
+}

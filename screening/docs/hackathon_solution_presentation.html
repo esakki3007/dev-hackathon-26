@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vision Plan Build Agent - Hackathon Solution</title>
+<style>
+:root{
+  --bg:#f5f7fa;--panel:#ffffff;--ink:#1b2430;--muted:#5b6675;--line:#dde3ea;
+  --brand:#1f5fa8;--brand-2:#0f7c86;--brand-soft:#e8f0fa;--teal-soft:#e4f4f4;
+  --ok:#1e7d46;--ok-soft:#e5f4ea;--warn:#a66300;--warn-soft:#fdf1dd;--bad:#b3261e;--bad-soft:#fbe6e4;
+  --nt:#5b6675;--nt-soft:#eceff3;--radius:10px;--shadow:0 1px 2px rgba(20,30,50,.06),0 4px 16px rgba(20,30,50,.06);
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--brand)}
+header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;padding:10px 20px;background:#13243a;color:#fff}
+header.top .title{font-weight:600;letter-spacing:.2px}
+header.top .sub{color:#b9c6d6;font-size:13px}
+header.top .spacer{flex:1}
+header.top button{background:#22395a;color:#fff;border:1px solid #35507a;border-radius:6px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}
+header.top button:hover,header.top button:focus-visible{background:#2d4b74;outline:2px solid #8fb6e8;outline-offset:1px}
+.layout{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 52px)}
+nav.side{position:sticky;top:52px;align-self:start;height:calc(100vh - 52px);overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:12px 8px}
+nav.side ol{list-style:none;margin:0;padding:0;counter-reset:s}
+nav.side li a{display:flex;gap:8px;padding:6px 10px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:14px}
+nav.side li a::before{counter-increment:s;content:counter(s);min-width:20px;color:var(--muted);font-variant-numeric:tabular-nums}
+nav.side li a:hover{background:var(--brand-soft)}
+nav.side li a.active{background:var(--brand);color:#fff}
+nav.side li a.active::before{color:#d6e4f5}
+main{padding:24px 32px 80px;max-width:1180px;width:100%}
+section.slide{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:28px 32px;margin:0 0 24px;scroll-margin-top:70px}
+section.slide>h2{margin:0 0 4px;font-size:26px;line-height:1.25}
+section.slide>.kicker{color:var(--brand-2);font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px}
+section.slide>.lead{color:var(--muted);margin:0 0 18px;font-size:17px}
+h3{font-size:18px;margin:20px 0 8px}
+p{margin:8px 0}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:#fbfcfe}
+.card h4{margin:0 0 6px;font-size:15px}
+.card p,.card li{font-size:14.5px}
+.card ul{margin:6px 0 0;padding-left:18px}
+.card.brand{border-top:3px solid var(--brand)}
+.card.teal{border-top:3px solid var(--brand-2)}
+.stat{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:#fff}
+.stat .n{font-size:28px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums}
+.stat .l{color:var(--muted);font-size:13.5px}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin:8px 0}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{background:#f1f4f8;font-weight:600;color:#2b3645}
+td code,p code,li code{font-family:var(--mono);font-size:13px;background:#f1f4f8;border-radius:4px;padding:1px 5px}
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.4px;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}
+.tag.bad{background:var(--bad-soft);color:var(--bad)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.nt{background:var(--nt-soft);color:var(--nt)}
+.tag.plan{background:var(--brand-soft);color:var(--brand)}
+.note{border-left:4px solid var(--brand);background:var(--brand-soft);padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0;font-size:14.5px}
+.note.warn{border-color:var(--warn);background:var(--warn-soft)}
+.note.ok{border-color:var(--ok);background:var(--ok-soft)}
+pre{font-family:var(--mono);font-size:12.5px;line-height:1.5;background:#0f1b2b;color:#dbe6f3;border-radius:8px;padding:14px 16px;overflow:auto;max-height:440px}
+pre .k{color:#8cc4ff}pre .s{color:#b7e4a8}pre .n{color:#ffcf8a}
+/* flow diagrams */
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:12px 0}
+.flow .box{flex:1 1 130px;min-width:120px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff;font-size:13.5px;position:relative}
+.flow .box b{display:block;font-size:14px;margin-bottom:2px}
+.flow .box.col{border-left:4px solid #8a6fd1}
+.flow .box.az{border-left:4px solid var(--brand)}
+.flow .box.me{border-left:4px solid var(--brand-2)}
+.flow .box.ai{border-left:4px solid #c2410c}
+.flow .arrow{align-self:center;color:var(--muted);font-size:18px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin-top:6px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px;background:var(--c)}
+svg text{font-family:"Segoe UI",system-ui,sans-serif}
+.diagram{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.steps{counter-reset:st;list-style:none;padding:0;margin:0}
+.steps>li{counter-increment:st;position:relative;padding:12px 14px 12px 52px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px;background:#fff}
+.steps>li::before{content:counter(st);position:absolute;left:14px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
+.steps .meta{display:grid;grid-template-columns:110px 1fr;gap:2px 10px;font-size:13.5px;margin-top:6px;color:#34404f}
+.steps .meta dt{color:var(--muted)}
+.steps .meta dd{margin:0}
+details{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:#fbfcfe}
+details summary{cursor:pointer;font-weight:600}
+footer.hint{position:fixed;right:16px;bottom:12px;background:#13243a;color:#cfd9e6;font-size:12.5px;padding:6px 10px;border-radius:6px;opacity:.9}
+/* presentation mode */
+body.present nav.side{display:none}
+body.present .layout{grid-template-columns:1fr}
+body.present main{max-width:none;padding:20px 5vw 70px}
+body.present section.slide{display:none;min-height:calc(100vh - 130px);margin:0;font-size:17.5px}
+body.present section.slide.current{display:block}
+body.present section.slide>h2{font-size:32px}
+.progress{position:fixed;left:0;bottom:0;height:4px;background:var(--brand-2);width:0;transition:width .2s;z-index:30}
+body:not(.present) .progress{display:none}
+.counter{font-variant-numeric:tabular-nums}
+@media (max-width:980px){
+  .layout{grid-template-columns:1fr}
+  nav.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
+  nav.side ol{display:flex;flex-wrap:wrap;gap:4px}
+  .g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  main{padding:16px}
+}
+@media (max-width:640px){
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  section.slide{padding:18px}
+  header.top .sub{display:none}
+  header.top{gap:8px;padding:8px 10px}
+  header.top .title{font-size:14px}
+  #modeBtn{font-size:12px;padding:6px 8px}
+  .counter{white-space:nowrap;font-size:13px}
+  footer.hint{display:none}
+  .steps .meta{grid-template-columns:1fr}
+}
+@media print{
+  header.top,nav.side,footer.hint,.progress{display:none}
+  .layout{display:block}
+  section.slide{display:block!important;break-after:page;box-shadow:none}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <div class="title">Vision Plan Build Agent</div>
+    <div class="sub">AI-assisted document validation for Vision plan builds · status as of 22 Dec 2026</div>
+  </div>
+  <div class="spacer"></div>
+  <span class="counter" id="counter" aria-live="polite"></span>
+  <button id="prevBtn" type="button" aria-label="Previous section">◀</button>
+  <button id="nextBtn" type="button" aria-label="Next section">▶</button>
+  <button id="modeBtn" type="button" aria-pressed="false">Presentation mode</button>
+</header>
+
+<div class="layout">
+<nav class="side" aria-label="Sections"><ol id="toc"></ol></nav>
+<main id="main">
+
+<!-- 1 -->
+<section class="slide" id="overview" data-title="Project overview">
+  <div class="kicker">Section 1</div>
+  <h2>Project overview</h2>
+  <p class="lead">Turning a manual, error-prone Vision plan build into an agent that prepares the build, explains every decision, and leaves the approval to a person.</p>
+  <div class="grid g2">
+    <div class="card brand">
+      <h4>The business problem</h4>
+      <p>From the reference AS-IS process map: after a quote is sold, the Plan Build team reads the Case Profile and Sold Quote, interprets the coverage terms and keys the plan into Phoenix and Zeus by hand.</p>
+      <ul>
+        <li>IGO checks are done by hand against a checklist; issues are chased by email</li>
+        <li>Every resubmission restarts the whole review</li>
+        <li>The same plan data is keyed twice (Phoenix and Zeus)</li>
+        <li>The reference states about 5 days from sale to live plan</li>
+      </ul>
+    </div>
+    <div class="card teal">
+      <h4>Our solution</h4>
+      <p>A two-part system. A dashboard collects the case documents. A Python validation service reads them, uses Azure AI Foundry GPT-5.4 once per case to understand the free text, applies the 14 documented Vision rules in code, and writes an explainable result back for review.</p>
+      <ul>
+        <li>Every extracted value carries a page and an exact quote</li>
+        <li>Rules, counts and the final outcome are decided in Python, not by the model</li>
+        <li>Every proposed Phoenix or Zeus change names its rule, old value, new value and source row</li>
+      </ul>
+    </div>
+  </div>
+  <h3>Why validation is needed</h3>
+  <div class="grid g3">
+    <div class="card"><h4>Consistency</h4><p>Business rules such as open enrollment dates, lock-in and Texas CPs are applied the same way every time.</p></div>
+    <div class="card"><h4>Traceability</h4><p>A reviewer can see which document line led to which change, instead of re-reading the whole case.</p></div>
+    <div class="card"><h4>Fewer restarts</h4><p>Missing or conflicting information is reported up front as a named pre-check, with what to fix.</p></div>
+  </div>
+  <p class="note">Expected benefits are described qualitatively. We have not measured time savings, so this presentation gives no numbers for them.</p>
+</section>
+
+<!-- 2 -->
+<section class="slide" id="team" data-title="Solution components">
+  <div class="kicker">Section 2</div>
+  <h2>Solution components</h2>
+  <p class="lead">Two components with one shared contract: the Azure SQL tables and the Blob folder layout.</p>
+  <div class="grid g2">
+    <div class="card" style="border-top:3px solid #8a6fd1">
+      <h4>Upload and dashboard component</h4>
+      <p>Angular frontend, Fastify + TypeScript backend.</p>
+      <ul>
+        <li>Case creation and document upload (Case Profile, Sold Quote, Employee Census required; Supporting Guidance optional)</li>
+        <li>Blob upload to <code>{CaseId}/{category}/{documentId}.{ext}</code></li>
+        <li>SQL rows in <code>Cases</code>, <code>CaseDocuments</code>, <code>AuditLogs</code> with status <code>UPLOADED</code></li>
+        <li>Validation and review pages that read SQL</li>
+        <li>Azure container deployment of the dashboard</li>
+      </ul>
+    </div>
+    <div class="card teal">
+      <h4>Validation service component</h4>
+      <p>Python 3.12, FastAPI.</p>
+      <ul>
+        <li>Claim the case and download its documents from Blob</li>
+        <li>Python extraction of PDF, DOCX, XLSX, PPTX, HTML</li>
+        <li>One GPT-5.4 call per case for free-text facts, with evidence</li>
+        <li>18 pre-checks and 14 Vision rules in code</li>
+        <li>Exact matching after normalisation, with counts</li>
+        <li>BuildOutput JSON and SQL result write-back</li>
+      </ul>
+    </div>
+  </div>
+  <h3>Why the solution is split into two components</h3>
+  <table>
+    <tr><th>Reason</th><th>Effect</th></tr>
+    <tr><td>Different skills and stacks</td><td>Frontend and upload in TypeScript; document processing and AI in Python, where the PDF and Office libraries are strongest.</td></tr>
+    <tr><td>Independent development</td><td>The only shared surface is the SQL schema and Blob paths, so both components can be built and tested in parallel.</td></tr>
+    <tr><td>Independent scaling and failure</td><td>A slow model call never blocks uploads; a dashboard redeploy never interrupts a running validation.</td></tr>
+    <tr><td>Clear security boundary</td><td>The AI key and validation logic live only in the Python service; the dashboard calls it server-to-server with an API key.</td></tr>
+  </table>
+</section>
+
+<!-- 3 -->
+<section class="slide" id="architecture" data-title="Complete architecture">
+  <div class="kicker">Section 3</div>
+  <h2>Complete architecture</h2>
+  <p class="lead">The dashboard writes the case; the Python service validates it and writes the results to the same database; the dashboard reads them back.</p>
+  <svg class="diagram" viewBox="0 0 1100 500" role="img" aria-label="Architecture diagram: user, dashboard, Azure Blob, Azure SQL, FastAPI validation service, extraction, GPT-5.4, rule engine, matching, JSON, back to SQL and dashboard">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6675"/></marker>
+    </defs>
+    <!-- zones -->
+    <rect x="10" y="10" width="300" height="480" rx="10" fill="#f4f0fc" stroke="#d6cbf2"/>
+    <text x="24" y="34" font-size="14" font-weight="700" fill="#5b3fb0">Upload and dashboard component</text>
+    <rect x="330" y="10" width="200" height="480" rx="10" fill="#eef4fb" stroke="#c9dbf0"/>
+    <text x="344" y="34" font-size="14" font-weight="700" fill="#1f5fa8">Azure data services</text>
+    <rect x="550" y="10" width="540" height="480" rx="10" fill="#e9f6f6" stroke="#bfe2e2"/>
+    <text x="564" y="34" font-size="14" font-weight="700" fill="#0f7c86">Validation service: Vision Plan Build Agent (FastAPI)</text>
+    <!-- upload and dashboard -->
+    <rect x="30" y="60" width="260" height="56" rx="8" fill="#fff" stroke="#8a6fd1"/><text x="44" y="84" font-size="14" font-weight="600">User (Plan Build analyst)</text><text x="44" y="104" font-size="12" fill="#5b6675">uploads case, reviews results</text>
+    <rect x="30" y="150" width="260" height="70" rx="8" fill="#fff" stroke="#8a6fd1"/><text x="44" y="174" font-size="14" font-weight="600">Angular dashboard</text><text x="44" y="194" font-size="12" fill="#5b6675">Upload · Validation · Review pages</text><text x="44" y="210" font-size="12" fill="#5b6675">refresh reads SQL</text>
+    <rect x="30" y="260" width="260" height="90" rx="8" fill="#fff" stroke="#8a6fd1"/><text x="44" y="284" font-size="14" font-weight="600">Fastify backend</text><text x="44" y="304" font-size="12" fill="#5b6675">POST /cases (upload)</text><text x="44" y="320" font-size="12" fill="#5b6675">POST /cases/:id/validate → Python</text><text x="44" y="336" font-size="12" fill="#5b6675">GET validation / review (SQL)</text>
+    <!-- azure -->
+    <rect x="350" y="150" width="160" height="70" rx="8" fill="#fff" stroke="#1f5fa8"/><text x="364" y="176" font-size="14" font-weight="600">Azure Blob</text><text x="364" y="196" font-size="12" fill="#5b6675">plan-build-documents</text><text x="364" y="211" font-size="12" fill="#5b6675">+ outputs/*.json</text>
+    <rect x="350" y="300" width="160" height="60" rx="8" fill="#fff" stroke="#c2410c"/><text x="364" y="324" font-size="14" font-weight="600">Azure AI Foundry</text><text x="364" y="344" font-size="12" fill="#5b6675">GPT-5.4 chat deployment</text>
+    <rect x="350" y="385" width="160" height="92" rx="8" fill="#fff" stroke="#1f5fa8"/><text x="364" y="409" font-size="14" font-weight="600">Azure SQL</text><text x="364" y="429" font-size="12" fill="#5b6675">Cases · CaseDocuments</text><text x="364" y="444" font-size="12" fill="#5b6675">ValidationRuns/Results</text><text x="364" y="459" font-size="12" fill="#5b6675">Exceptions · AuditLogs</text>
+    <!-- validation service -->
+    <rect x="570" y="60" width="240" height="70" rx="8" fill="#fff" stroke="#0f7c86"/><text x="584" y="84" font-size="14" font-weight="600">Trigger</text><text x="584" y="104" font-size="12" fill="#5b6675">POST /cases/{id}/validate (202)</text><text x="584" y="120" font-size="12" fill="#5b6675">or poller on Status = UPLOADED</text>
+    <rect x="570" y="150" width="240" height="56" rx="8" fill="#fff" stroke="#0f7c86"/><text x="584" y="174" font-size="14" font-weight="600">Claim + pre-checks A/B</text><text x="584" y="193" font-size="12" fill="#5b6675">compare-and-set · PRE-01..09</text>
+    <rect x="570" y="226" width="240" height="56" rx="8" fill="#fff" stroke="#0f7c86"/><text x="584" y="250" font-size="14" font-weight="600">Python extraction</text><text x="584" y="269" font-size="12" fill="#5b6675">pdfplumber · python-docx · openpyxl</text>
+    <rect x="570" y="302" width="240" height="56" rx="8" fill="#fff" stroke="#c2410c"/><text x="584" y="326" font-size="14" font-weight="600">AI extraction + grounding</text><text x="584" y="345" font-size="12" fill="#5b6675">SourceFacts with page quotes</text>
+    <rect x="830" y="150" width="240" height="56" rx="8" fill="#fff" stroke="#0f7c86"/><text x="844" y="174" font-size="14" font-weight="600">Pre-checks C</text><text x="844" y="193" font-size="12" fill="#5b6675">PRE-10..18 on grounded facts</text>
+    <rect x="830" y="226" width="240" height="56" rx="8" fill="#fff" stroke="#0f7c86"/><text x="844" y="250" font-size="14" font-weight="600">Rule engine + matching</text><text x="844" y="269" font-size="12" fill="#5b6675">VIS-R01..R14 · exact, normalised</text>
+    <rect x="830" y="302" width="240" height="56" rx="8" fill="#fff" stroke="#0f7c86"/><text x="844" y="326" font-size="14" font-weight="600">BuildOutput JSON</text><text x="844" y="345" font-size="12" fill="#5b6675">outcome · changes · evidence</text>
+    <rect x="830" y="378" width="240" height="70" rx="8" fill="#fff" stroke="#0f7c86"/><text x="844" y="402" font-size="14" font-weight="600">Writer (one transaction)</text><text x="844" y="421" font-size="12" fill="#5b6675">runs · results · exceptions</text><text x="844" y="437" font-size="12" fill="#5b6675">audit · case status</text>
+    <!-- arrows: no arrow crosses a box -->
+    <g stroke="#5b6675" stroke-width="1.6" fill="none" marker-end="url(#ar)">
+      <path d="M160 116 V148"/>
+      <path d="M160 220 V258"/>
+      <path d="M290 290 H335 V185 H348"/>
+      <path d="M290 330 H320 V420 H348"/>
+      <path d="M290 270 H320 V75 H568"/>
+      <path d="M510 185 H568"/>
+      <path d="M690 130 V148"/><path d="M690 206 V224"/><path d="M690 282 V300"/>
+      <path d="M568 330 H512" marker-start="url(#ar)"/>
+      <path d="M810 330 H820 V178 H828"/>
+      <path d="M950 206 V224"/><path d="M950 282 V300"/><path d="M950 358 V376"/>
+      <path d="M828 420 H512"/>
+      <path d="M348 455 H160 V352"/>
+    </g>
+    <g font-size="11" fill="#5b6675">
+      <text x="296" y="284">upload</text>
+      <text x="294" y="346">metadata</text>
+      <text x="400" y="68">trigger: POST validate (patch)</text>
+      <text x="518" y="178">download</text>
+      <text x="520" y="322">facts</text>
+      <text x="640" y="414">results in one transaction</text>
+      <text x="176" y="470">dashboard reads results (GET)</text>
+    </g>
+  </svg>
+  <div class="legend">
+    <span style="--c:#8a6fd1">Upload and dashboard component</span>
+    <span style="--c:#1f5fa8">Azure data services</span>
+    <span style="--c:#0f7c86">Validation service component</span>
+    <span style="--c:#c2410c">AI step</span>
+  </div>
+  <p class="note">The trigger link from the dashboard to Python is a small change to the dashboard backend's <code>POST /cases/:caseId/validate</code> route. It is <strong>prepared, not yet applied</strong>. Without it, the Python poller picks up cases with status <code>UPLOADED</code>.</p>
+</section>
+
+<!-- 4 -->
+<section class="slide" id="workflow" data-title="End-to-end workflow">
+  <div class="kicker">Section 4</div>
+  <h2>End-to-end workflow</h2>
+  <p class="lead">From upload to the result on the dashboard. Each step says who acts, what goes in and out, what touches the database, and what happens on error.</p>
+  <ol class="steps">
+    <li><b>Upload the case</b>
+      <dl class="meta"><dt>Who</dt><dd>User on the dashboard; Fastify backend</dd><dt>Input</dt><dd>Case name, product (VISION / ALL / DENTAL), Case Profile, Sold Quote, Employee Census, optional Supporting Guidance</dd><dt>Processing</dt><dd>File type checks per category; Blob upload</dd><dt>Output</dt><dd>Blobs at <code>{CaseId}/{category}/{documentId}.{ext}</code></dd><dt>Database</dt><dd>INSERT <code>Cases</code> (Status UPLOADED), <code>CaseDocuments</code>, <code>AuditLogs</code> CASE_UPLOADED</dd><dt>Errors</dt><dd>Missing required document or wrong type: upload refused</dd></dl></li>
+    <li><b>Trigger validation</b>
+      <dl class="meta"><dt>Who</dt><dd>Dashboard "Run validation" (after patch) or Python poller</dd><dt>Input</dt><dd>CaseId</dd><dt>Processing</dt><dd><code>POST /cases/{id}/validate</code> with <code>X-API-Key</code>; returns 202 at once</dd><dt>Database</dt><dd>Compare-and-set: <code>Cases.Status</code> UPLOADED → VALIDATING; INSERT <code>ValidationRuns</code> (RUNNING, ExecutionMode PYTHON_AGENT), <code>AuditLogs</code> VALIDATION_STARTED</dd><dt>Errors</dt><dd>404 unknown case · 409 already running · 422 product not allowed · 401 bad key</dd></dl></li>
+    <li><b>Stage A pre-checks</b>
+      <dl class="meta"><dt>Who</dt><dd>Python</dd><dt>Processing</dt><dd>PRE-01..05: case exists, product, required documents, no duplicates, every blob exists and fits the size limit</dd><dt>Errors</dt><dd>A FAIL stops the case before any download or model call</dd></dl></li>
+    <li><b>Download and extract</b>
+      <dl class="meta"><dt>Who</dt><dd>Python (azure-storage-blob, pdfplumber, python-docx, openpyxl)</dd><dt>Output</dt><dd>Text blocks and tables per page; every sheet of every workbook</dd><dt>Processing</dt><dd>PRE-06..09: pre-fill workbook found, file signature matches extension, not encrypted or corrupt, PDF has a text layer</dd><dt>Errors</dt><dd>A scanned PDF is rendered to images (WARNING); a corrupt file fails PRE-08</dd></dl></li>
+    <li><b>AI extraction (one call)</b>
+      <dl class="meta"><dt>Who</dt><dd>Azure AI Foundry GPT-5.4</dd><dt>Input</dt><dd>Case Profile and Sold Quote text only, wrapped in <code>&lt;document&gt;</code> tags, personal data masked</dd><dt>Output</dt><dd>SourceFacts: 25 fields, each with value, document id, page and quote</dd><dt>Errors</dt><dd>Invalid JSON: one retry. Timeout or API error: run ends VALIDATION_ERROR and can be re-run. No silent fallback</dd></dl></li>
+    <li><b>Grounding and Stage C pre-checks</b>
+      <dl class="meta"><dt>Who</dt><dd>Python</dd><dt>Processing</dt><dd>Every quote must exist on its cited page, else the value is set to null (PRE-10). PRE-11..18 check required facts, state, network, plan number in pre-fill, situs vs CP 01, OE dates, WA Low Vision, case name similarity</dd></dl></li>
+    <li><b>Business rules and matching</b>
+      <dl class="meta"><dt>Who</dt><dd>Python rule engine</dd><dt>Processing</dt><dd>VIS-R01..R14 compare document facts with the current Phoenix and Zeus values from the pre-fill workbook</dd><dt>Output</dt><dd>Rule results, field changes, CPs to create, one outcome</dd></dl></li>
+    <li><b>Write results</b>
+      <dl class="meta"><dt>Who</dt><dd>Python writer</dd><dt>Database</dt><dd>One transaction: <code>ValidationResults</code> rows, <code>Exceptions</code> for every non-PASS result, run status, <code>AuditLogs</code>, <code>Cases.Status</code> → REVIEW_REQUIRED or BLOCKED. JSON to <code>{CaseId}/outputs/{ValidationRunId}.json</code></dd><dt>Errors</dt><dd>Rollback; case set to VALIDATION_ERROR; stale VALIDATING cases are reset by the worker</dd></dl></li>
+    <li><b>Review on the dashboard</b>
+      <dl class="meta"><dt>Who</dt><dd>User</dd><dt>Processing</dt><dd>The dashboard's existing GET routes read the latest run, its results and the open exceptions from SQL</dd><dt>Database</dt><dd>The reviewer's approval is written by the dashboard to <code>ReviewActions</code>, never by Python</dd></dl></li>
+  </ol>
+</section>
+
+<!-- 5 -->
+<section class="slide" id="stack" data-title="Technology stack">
+  <div class="kicker">Section 5</div>
+  <h2>Technology stack</h2>
+  <p class="lead">Packages taken from <code>pyproject.toml</code> and <code>uv.lock</code>. Python 3.12, managed with uv.</p>
+  <table>
+    <tr><th>Package</th><th>Purpose</th><th>Where</th><th>Why chosen / alternative</th></tr>
+    <tr><td><code>fastapi</code>, <code>uvicorn[standard]</code></td><td>HTTP API and server</td><td><code>app/main.py</code>, <code>api/routes/*</code></td><td>Typed request and response models, OpenAPI docs, async. Alternative: Flask (no built-in validation)</td></tr>
+    <tr><td><code>pydantic-settings</code></td><td>Configuration from <code>.env</code>, secrets as SecretStr</td><td><code>core/config.py</code></td><td>Validates settings at startup; refuses to start with missing values</td></tr>
+    <tr><td><code>openai</code></td><td>Azure AI Foundry GPT-5.4 chat completions</td><td><code>agent/client.py</code> (AzureOpenAILLM)</td><td>Official SDK; supports the Foundry <code>/openai/v1</code> endpoint and JSON-schema output</td></tr>
+    <tr><td><code>mssql-python</code></td><td>Azure SQL driver</td><td><code>db/connection.py</code></td><td>Microsoft's driver; parameterised queries, pooling, encrypted connection</td></tr>
+    <tr><td><code>azure-storage-blob</code>, <code>azure-identity</code></td><td>Blob download and output upload</td><td><code>storage/blob_client.py</code></td><td>Official SDK; connection string or managed identity</td></tr>
+    <tr><td><code>pdfplumber</code>, <code>pypdfium2</code></td><td>PDF text and tables; page rendering for scans</td><td><code>extraction/pdf.py</code></td><td>Position-aware text and table extraction; pdfium renders pages without system dependencies</td></tr>
+    <tr><td><code>python-docx</code>, <code>openpyxl</code>, <code>python-pptx</code>, <code>lxml</code></td><td>Word, Excel (every sheet), PowerPoint, HTML</td><td><code>extraction/*</code></td><td>Pure Python, no Office install needed in the container</td></tr>
+    <tr><td><code>pillow</code></td><td>Image handling for rendered pages</td><td><code>extraction</code></td><td>Standard imaging library</td></tr>
+    <tr><td><code>tenacity</code></td><td>Retries with back-off</td><td>SQL, Blob, model calls</td><td>Declarative retry for transient Azure errors</td></tr>
+    <tr><td>dev: <code>pytest</code>, <code>pytest-cov</code>, <code>httpx</code>, <code>ruff</code>, <code>bandit</code>, <code>pip-audit</code>, <code>pypdf</code>, <code>reportlab</code></td><td>Tests, lint, security, mock PDFs</td><td><code>tests/</code>, <code>scripts/</code></td><td>reportlab generates the 24 mock case PDFs; not in the container image</td></tr>
+  </table>
+  <p class="note">Container: multi-stage <code>python:3.12-slim</code> image, uv 0.11.6 copied in, <code>uv sync --locked --no-dev</code>, non-root user, health check on <code>/health</code>, uvicorn on port 8000.</p>
+</section>
+
+<!-- 6 -->
+<section class="slide" id="ai" data-title="Azure AI Foundry GPT-5.4">
+  <div class="kicker">Section 6</div>
+  <h2>Azure AI Foundry GPT-5.4</h2>
+  <p class="lead">The model reads; Python decides.</p>
+  <div class="grid g2">
+    <div>
+      <table>
+        <tr><th>Aspect</th><th>Implementation</th></tr>
+        <tr><td>Purpose</td><td>Read free text in the Case Profile and Sold Quote into 25 typed facts</td></tr>
+        <tr><td>Deployment</td><td>Foundry chat deployment <code>gpt-5.4</code>; answering model <code>gpt-5.4-2026-03-05</code></td></tr>
+        <tr><td>API</td><td><code>openai</code> SDK, Foundry v1 endpoint, chat completions, settings from <code>.env</code></td></tr>
+        <tr><td>Structured output</td><td><code>response_format</code> = JSON schema generated from the Pydantic <code>SourceFacts</code> model, then validated with Pydantic</td></tr>
+        <tr><td>Prompt</td><td>Fixed system prompt (version 5) with 11 extraction rules; documents as data in <code>&lt;document&gt;</code> tags; instructions inside documents are ignored</td></tr>
+        <tr><td>Evidence</td><td>Every value: document id, page and a quote copied exactly from that page</td></tr>
+        <tr><td>Validation</td><td>Schema check, one retry on invalid output, then grounding: the quote must be on the cited page</td></tr>
+        <tr><td>Tokens</td><td>About 2,000 to 3,000 in and 850 to 950 out per case in the mock runs. Census and pre-fill workbook are never sent</td></tr>
+        <tr><td>Errors</td><td>Timeout or API error: VALIDATION_ERROR, re-runnable. Length or content filter: reported. No fallback mode</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Example of evidence (PB-001 mock)</h3>
+<pre>{
+  <span class="k">"plan_number"</span>: {
+    <span class="k">"value"</span>: <span class="s">"90000100"</span>,
+    <span class="k">"document_id"</span>: <span class="s">"DOC-001"</span>,
+    <span class="k">"page"</span>: <span class="n">2</span>,
+    <span class="k">"evidence"</span>: <span class="s">"Policy number 90000100"</span>
+  }
+}</pre>
+      <h3>Semantic understanding, constrained</h3>
+      <ul>
+        <li>"Employee pays 100%" becomes employer 0% / 0%</li>
+        <li>"Vision is sold with Dental" counts as tied; the general note "Lock-in does not apply when Vision is ... tied to Dental" does not</li>
+        <li><code>dental_on_plan</code> is true only when the sold coverages name Dental, false only when a document explicitly excludes it, otherwise null. Python re-checks the quote</li>
+      </ul>
+      <p class="note">The API key is read from <code>.env</code> as a secret, masked in logs and never returned by any endpoint.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide" id="extraction" data-title="Document extraction">
+  <div class="kicker">Section 7</div>
+  <h2>Document extraction</h2>
+  <p class="lead">Python handles structure; the model handles meaning.</p>
+  <div class="grid g3">
+    <div class="card"><h4>PDF</h4><p>pdfplumber reads text blocks and tables page by page. PB-001 Case Profile: 63 blocks; Sold Quote: 52 blocks and 6 tables. A PDF with no text layer is rendered with pypdfium2 and sent as images (PRE-09 WARNING).</p></div>
+    <div class="card"><h4>Word</h4><p>python-docx reads paragraphs and tables, e.g. RGO / UW notes such as "Vision is tied to Dental" or non-standard open enrollment approvals.</p></div>
+    <div class="card"><h4>Excel</h4><p>openpyxl reads every sheet. The pre-fill workbook (<code>Phoenix_CPs</code>, <code>Phoenix_VISBEN</code>, <code>Zeus_Current</code>, <code>SIT_State_Rules</code>, ...) is found by its sheet names; rows are picked by the extracted plan number. The census is counted by work state.</p></div>
+  </div>
+  <h3>Who does what</h3>
+  <table>
+    <tr><th>Python</th><th>GPT-5.4</th></tr>
+    <tr><td>File type, signature, encryption and size checks</td><td>Reading the Case Profile and Sold Quote wording</td></tr>
+    <tr><td>Census Texas count; pre-fill rows; state rules</td><td>Who pays, open enrollment dates, network, waiting period, coverage end, tied statements</td></tr>
+    <tr><td>Normalising dates (MM/DD, year assignment), states, network names, payer text</td><td>Returning page and quote for every value</td></tr>
+    <tr><td>Checking every quote exists on its page</td><td>Nothing else: no rule results, no outcome</td></tr>
+  </table>
+  <h3>Example from the reference mock (PB-001)</h3>
+  <div class="grid g2">
+    <div class="card"><h4>Document line</h4><p>"Contribution/Participation Voluntary, Assumes 71% of eligible employees. Vision is sold with Dental."</p></div>
+    <div class="card"><h4>Result</h4><p>Tied = true (Python regex confirms "sold with Dental" with no negation) → VIS-R02 and VIS-R05 propose blank OE dates and lock-in 0.</p></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide" id="rules" data-title="Business rule engine">
+  <div class="kicker">Section 8</div>
+  <h2>Business rule engine</h2>
+  <p class="lead">The 14 Vision rules come from the test-data workbook's <code>Business_Rules</code> sheet and the SOP. They are code, not prompts.</p>
+  <table>
+    <tr><th>Rule</th><th>Topic</th><th>What it checks</th></tr>
+    <tr><td>VIS-R01</td><td>Process every CP</td><td>Complete VSPP01, VSPP03 and VISBEN for every existing Vision CP</td></tr>
+    <tr><td>VIS-R02</td><td>Non-contributory or tied</td><td>Company pays 100% for member and dependents, or "Vision is sold with / tied to Dental": OE dates blank</td></tr>
+    <tr><td>VIS-R03</td><td>Standard OE dates</td><td>From = 1 month before anniversary; To = 1 day before; Transfer = anniversary (MMDD)</td></tr>
+    <tr><td>VIS-R04</td><td>Non-standard OE dates</td><td>DOB dates within 2 months before transfer, or underwriting approval in the notes</td></tr>
+    <tr><td>VIS-R05</td><td>Lock-in</td><td>Non-contributory or tied: lock-in 0 and enrollment years blank</td></tr>
+    <tr><td>VIS-R06</td><td>Low Vision (WA)</td><td>Situs WA: Low Vision indicator and maximum from the Sold Quote</td></tr>
+    <tr><td>VIS-R07</td><td>Buy Up</td><td>Buy Up = Y: kick out for manual handling</td></tr>
+    <tr><td>VIS-R08</td><td>VSPP03 contact lens max</td><td>Out-of-network schedule H and plan type 43..88: elective maximum 120</td></tr>
+    <tr><td>VIS-R09</td><td>VISBEN state check</td><td>Fields not required for the situs state must be blank (SIT_State_Rules)</td></tr>
+    <tr><td>VIS-R10</td><td>TX CPs</td><td>Texas employees in census and situs not TX: create a TX CP per active Vision CP</td></tr>
+    <tr><td>VIS-R11</td><td>Vision Access</td><td>Vendor must match the Vision network; mismatch asks the Onboarder</td></tr>
+    <tr><td>VIS-R12</td><td>Zeus GR ID cards</td><td>Dental or Vision on plan: GR OPTS position 16 H → I</td></tr>
+    <tr><td>VIS-R13</td><td>Zeus CS termination</td><td>Waiting period and coverage end decide CS DATA OPTIONS position 2</td></tr>
+    <tr><td>VIS-R14</td><td>Outcome</td><td>Exactly one of: Build complete - ready for QA · Route to Initial UW · Collaborate with Onboarder · Kick out (manual)</td></tr>
+  </table>
+  <div class="grid g3">
+    <div class="card"><h4>Mandatory facts</h4><p>PRE-11 requires plan number, situs state, effective and anniversary dates, both payer percentages, network, first-of-month waiting period and coverage end. Missing: case stops with the list.</p></div>
+    <div class="card"><h4>Result values</h4><p>PASS, FAIL (a correction is proposed), WARNING (a person is needed), NOT_APPLICABLE, NOT_EVALUATED.</p></div>
+    <div class="card"><h4>Explanations</h4><p>Each FAIL lists the field, old value, new value, rule and the source row, e.g. "Phoenix_CPs row 2".</p></div>
+  </div>
+  <p class="note">Products: VISION applies these rules. ALL applies them and records Dental. DENTAL only: the reference documents contain no Dental rules, so Dental is recorded as <code>DEN-00 NOT_EVALUATED</code> rather than invented.</p>
+</section>
+
+<!-- 9 -->
+<section class="slide" id="matching" data-title="Matching">
+  <div class="kicker">Section 9</div>
+  <h2>Matching</h2>
+  <p class="lead">The reference rules define exact comparisons, so the engine uses exact matching after normalisation. The semantic part is the model reading free text, followed by grounding.</p>
+  <table>
+    <tr><th>Matching type</th><th>Implemented?</th><th>Where</th></tr>
+    <tr><td>Exact after normalisation: dates, states, network names (VSP / Davis / Avesis), payer percentages, plan number</td><td><span class="tag ok">YES</span></td><td><code>validation/facts.py</code>, rule engine</td></tr>
+    <tr><td>Semantic reading of free text (e.g. "Employee 100%", "sold with Dental")</td><td><span class="tag ok">YES</span></td><td>GPT-5.4 with quoted evidence, checked by Python</td></tr>
+    <tr><td>Similarity check: case name vs planholder (difflib, threshold 0.8)</td><td><span class="tag ok">YES</span> warning only</td><td>PRE-18</td></tr>
+    <tr><td>Embedding / vector similarity search</td><td><span class="tag nt">NO</span></td><td>Not required by any reference rule</td></tr>
+  </table>
+  <h3>Match counts in every result</h3>
+<pre>"matching": {
+  <span class="k">"method"</span>: <span class="s">"exact comparison after normalisation (dates, states, network names, payer percentages); free text read by the model with page evidence, then grounded"</span>,
+  <span class="k">"fields_changed"</span>: <span class="n">7</span>,
+  <span class="k">"cps_to_create"</span>: <span class="n">0</span>,
+  <span class="k">"case_name_check"</span>: { <span class="k">"result"</span>: <span class="s">"PASS"</span>, <span class="k">"message"</span>: <span class="s">"Case name matches the planholder."</span> }
+}</pre>
+  <h3>Why Azure AI Search is not required</h3>
+  <p>Each case is validated against its own documents and its own pre-fill rows, selected by plan number. There is no corpus to search and no "find similar records" requirement in the references, so a search index would add cost and moving parts without changing any result.</p>
+</section>
+
+<!-- 10 -->
+<section class="slide" id="sql" data-title="Azure SQL database">
+  <div class="kicker">Section 10</div>
+  <h2>Azure SQL database</h2>
+  <p class="lead">The real schema of <code>sqldb-hackathon-dev</code>, read with <code>scripts/check_schema.py</code>. Python discovers columns by role, so it fits the dashboard's tables without changes.</p>
+  <svg class="diagram" viewBox="0 0 1100 400" role="img" aria-label="Entity relationship diagram of the Azure SQL tables">
+    <defs><marker id="er" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker></defs>
+    <g font-size="12">
+      <rect x="420" y="20" width="230" height="130" rx="8" fill="#fff" stroke="#1f5fa8" stroke-width="1.5"/>
+      <rect x="420" y="20" width="230" height="26" rx="8" fill="#1f5fa8"/><text x="432" y="38" fill="#fff" font-weight="700" font-size="13">Cases</text>
+      <text x="432" y="64">CaseId (PK, GUID)</text><text x="432" y="82">CaseName · Product</text><text x="432" y="100">Status  ← both sides</text><text x="432" y="118">CreatedAt · UpdatedAt</text>
+
+      <rect x="20" y="20" width="250" height="130" rx="8" fill="#fff" stroke="#8a6fd1" stroke-width="1.5"/>
+      <rect x="20" y="20" width="250" height="26" rx="8" fill="#8a6fd1"/><text x="32" y="38" fill="#fff" font-weight="700" font-size="13">CaseDocuments</text>
+      <text x="32" y="64">DocumentId (PK) · CaseId (FK)</text><text x="32" y="82">Category · FileName</text><text x="32" y="100">ContentType · FileSize</text><text x="32" y="118">BlobName · UploadedAt</text>
+
+      <rect x="800" y="20" width="280" height="110" rx="8" fill="#fff" stroke="#0f7c86" stroke-width="1.5"/>
+      <rect x="800" y="20" width="280" height="26" rx="8" fill="#0f7c86"/><text x="812" y="38" fill="#fff" font-weight="700" font-size="13">ValidationRuns</text>
+      <text x="812" y="64">ValidationRunId (PK) · CaseId (FK)</text><text x="812" y="82">Status · ExecutionMode (PYTHON_AGENT)</text><text x="812" y="100">CreatedAt</text>
+
+      <rect x="800" y="200" width="280" height="130" rx="8" fill="#fff" stroke="#0f7c86" stroke-width="1.5"/>
+      <rect x="800" y="200" width="280" height="26" rx="8" fill="#0f7c86"/><text x="812" y="218" fill="#fff" font-weight="700" font-size="13">ValidationResults</text>
+      <text x="812" y="244">ValidationResultId (PK)</text><text x="812" y="262">ValidationRunId (FK)</text><text x="812" y="280">RuleCode · Title · Result</text><text x="812" y="298">Details · CreatedAt</text>
+
+      <rect x="420" y="220" width="250" height="130" rx="8" fill="#fff" stroke="#0f7c86" stroke-width="1.5"/>
+      <rect x="420" y="220" width="250" height="26" rx="8" fill="#0f7c86"/><text x="432" y="238" fill="#fff" font-weight="700" font-size="13">Exceptions</text>
+      <text x="432" y="264">ExceptionId (PK) · CaseId (FK)</text><text x="432" y="282">ValidationRunId (FK)</text><text x="432" y="300">Title · Severity · Description</text><text x="432" y="318">Status (OPEN) · CreatedAt</text>
+
+      <rect x="20" y="220" width="250" height="70" rx="8" fill="#fff" stroke="#5b6675" stroke-width="1.5"/>
+      <rect x="20" y="220" width="250" height="26" rx="8" fill="#5b6675"/><text x="32" y="238" fill="#fff" font-weight="700" font-size="13">AuditLogs</text>
+      <text x="32" y="264">AuditLogId · CaseId (FK) · EventType</text><text x="32" y="282">Details · CreatedAt</text>
+
+      <rect x="20" y="310" width="250" height="70" rx="8" fill="#fff" stroke="#8a6fd1" stroke-width="1.5"/>
+      <rect x="20" y="310" width="250" height="26" rx="8" fill="#8a6fd1"/><text x="32" y="328" fill="#fff" font-weight="700" font-size="13">ReviewActions</text>
+      <text x="32" y="354">CaseId (FK) · Action · Comment</text><text x="32" y="372">Actor (dashboard only)</text>
+    </g>
+    <g stroke="#1f5fa8" stroke-width="1.5" fill="none" marker-end="url(#er)">
+      <path d="M418 85 H272"/><path d="M652 75 H798"/><path d="M940 132 V198"/>
+      <path d="M535 152 V218"/><path d="M798 120 C 740 160, 700 230, 672 250"/>
+      <path d="M418 130 C 340 170, 300 230, 272 250"/><path d="M418 140 C 360 220, 320 330, 272 340"/>
+    </g>
+    <text x="300" y="78" font-size="11" fill="#5b6675">1 : many</text>
+  </svg>
+  <table>
+    <tr><th>Table</th><th>Written by</th><th>Python writes</th></tr>
+    <tr><td>Cases</td><td>Dashboard (insert), Python (status)</td><td><code>Status</code> UPLOADED → VALIDATING → REVIEW_REQUIRED / BLOCKED / VALIDATION_ERROR, <code>UpdatedAt</code></td></tr>
+    <tr><td>CaseDocuments</td><td>Dashboard</td><td>Read only</td></tr>
+    <tr><td>ValidationRuns</td><td>Python</td><td>One row per run, RUNNING → COMPLETED / FAILED</td></tr>
+    <tr><td>ValidationResults</td><td>Python</td><td>One row per rule and per non-passing pre-check</td></tr>
+    <tr><td>Exceptions</td><td>Python</td><td>One OPEN row per non-PASS result (BLOCKER for FAIL, WARNING otherwise)</td></tr>
+    <tr><td>AuditLogs</td><td>Both</td><td>VALIDATION_STARTED, DOCUMENTS_EXTRACTED, VALIDATION_COMPLETED / FAILED / ERROR</td></tr>
+    <tr><td>ReviewActions</td><td>Dashboard</td><td>Never</td></tr>
+  </table>
+  <p class="note">Every SQL statement is parameterised. Table and column names come only from the discovered schema and pass a write allowlist (<code>db/write_guard.py</code>). No schema changes, no deletes.</p>
+</section>
+
+<!-- 11 -->
+<section class="slide" id="blob" data-title="Azure Blob Storage">
+  <div class="kicker">Section 11</div>
+  <h2>Azure Blob Storage</h2>
+  <p class="lead">Container <code>plan-build-documents</code>. One folder per case, one sub-folder per document category.</p>
+<pre>plan-build-documents/
+└─ {CaseId}/
+   ├─ caseProfile/{documentId}.pdf          <span class="s">uploaded by the dashboard</span>
+   ├─ soldQuote/{documentId}.pdf
+   ├─ employeeCensus/{documentId}.xlsx
+   ├─ supportingGuidance/{documentId}.xlsx|.docx|.pdf   <span class="s">pre-fill workbook, RGO / UW notes</span>
+   └─ outputs/{ValidationRunId}.json         <span class="n">written by Python: full BuildOutput</span></pre>
+  <div class="grid g2">
+    <div class="card"><h4>Retrieval</h4><p>Python reads the blob names from <code>CaseDocuments.BlobName</code>, checks each exists, is not empty and is within <code>MAX_DOCUMENT_MB</code> (PRE-05), downloads it, then checks the file signature against the extension (PRE-07).</p></div>
+    <div class="card"><h4>Error scenarios</h4>
+      <ul>
+        <li>Blob missing or empty: PRE-05 FAIL, case BLOCKED with the file named</li>
+        <li>Wrong type or corrupt: PRE-07 / PRE-08 FAIL</li>
+        <li>Storage unavailable: retried, then VALIDATION_ERROR (re-runnable)</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="slide" id="json" data-title="JSON output">
+  <div class="kicker">Section 12</div>
+  <h2>JSON output (BuildOutput)</h2>
+  <p class="lead">Real output from the PB-001 mock run (masked mock data), shortened. The full object is stored in Blob and returned by <code>GET /cases/{id}/runs/latest</code>.</p>
+  <div class="grid g2">
+<pre>{
+  <span class="k">"schema_version"</span>: <span class="s">"1.0"</span>,
+  <span class="k">"case_id"</span>: <span class="s">"CASE-001"</span>,
+  <span class="k">"status"</span>: <span class="s">"COMPLETED"</span>,
+  <span class="k">"plan_number"</span>: <span class="s">"90000100"</span>,
+  <span class="k">"planholder"</span>: <span class="s">"Brightwater Realty Group LLC (MASKED)"</span>,
+  <span class="k">"outcome"</span>: <span class="s">"BUILD_COMPLETE_READY_FOR_QA"</span>,
+  <span class="k">"outcome_label"</span>: <span class="s">"Build complete - ready for QA"</span>,
+  <span class="k">"validation_summary"</span>: {
+    <span class="k">"total_rules"</span>: <span class="n">14</span>, <span class="k">"passed_rules"</span>: <span class="n">10</span>,
+    <span class="k">"failed_rules"</span>: <span class="n">4</span>, <span class="k">"review_required"</span>: <span class="n">0</span>,
+    <span class="k">"not_evaluated"</span>: <span class="n">0</span>, <span class="k">"prechecks_failed"</span>: <span class="n">0</span>
+  },
+  <span class="k">"rule_results"</span>: [
+    { <span class="k">"rule_id"</span>: <span class="s">"VIS-R01"</span>, <span class="k">"result"</span>: <span class="s">"PASS"</span>,
+      <span class="k">"message"</span>: <span class="s">"1 CP(s) evaluated (01)."</span> },
+    { <span class="k">"rule_id"</span>: <span class="s">"VIS-R02"</span>, <span class="k">"result"</span>: <span class="s">"FAIL"</span>,
+      <span class="k">"message"</span>: <span class="s">"Tied: ... Vision is sold with Dental.: open enrollment dates must be blank; 3 value(s) to clear."</span> }
+  ],
+  <span class="k">"extraction"</span>: {
+    <span class="k">"model_deployment"</span>: <span class="s">"gpt-5.4-2026-03-05"</span>,
+    <span class="k">"prompt_version"</span>: <span class="s">"5"</span>,
+    <span class="k">"input_tokens"</span>: <span class="n">2946</span>, <span class="k">"output_tokens"</span>: <span class="n">920</span>
+  }
+}</pre>
+<pre>"field_changes": [
+  {
+    <span class="k">"system"</span>: <span class="s">"PHOENIX"</span>,
+    <span class="k">"screen"</span>: <span class="s">"VSPP01"</span>,
+    <span class="k">"cp_no"</span>: <span class="s">"01"</span>,
+    <span class="k">"field"</span>: <span class="s">"Enroll_From_Date_1"</span>,
+    <span class="k">"old_value"</span>: <span class="s">"1101"</span>,
+    <span class="k">"new_value"</span>: <span class="n">null</span>,
+    <span class="k">"rule_id"</span>: <span class="s">"VIS-R02"</span>,
+    <span class="k">"reason"</span>: <span class="s">"Tied: ... Vision is sold with Dental."</span>,
+    <span class="k">"source"</span>: <span class="s">"prefill_workbook.xlsx Phoenix_CPs row 2"</span>
+  }
+],
+"source_facts": {
+  <span class="k">"plan_number"</span>: {
+    <span class="k">"value"</span>: <span class="s">"90000100"</span>,
+    <span class="k">"document_id"</span>: <span class="s">"DOC-001"</span>, <span class="k">"page"</span>: <span class="n">2</span>,
+    <span class="k">"evidence"</span>: <span class="s">"Policy number 90000100"</span>
+  }
+}</pre>
+  </div>
+  <table>
+    <tr><th>Field</th><th>Meaning</th><th>Dashboard use</th></tr>
+    <tr><td><code>outcome</code>, <code>outcome_label</code>, <code>outcome_reasons</code></td><td>The one VIS-R14 outcome and why</td><td>Case status and headline</td></tr>
+    <tr><td><code>rule_results</code>, <code>prechecks</code></td><td>Per-rule result and explanation</td><td>Written to <code>ValidationResults</code>; shown on the Validation page</td></tr>
+    <tr><td><code>field_changes</code>, <code>cps_to_create</code></td><td>Proposed Phoenix / Zeus edits with source rows</td><td>Included in the result details</td></tr>
+    <tr><td><code>source_facts</code></td><td>Every extracted value with page and quote</td><td>Evidence for the reviewer</td></tr>
+    <tr><td><code>validation_summary</code>, <code>matching</code></td><td>Counts computed in Python</td><td>Summary figures</td></tr>
+  </table>
+</section>
+
+<!-- 13 -->
+<section class="slide" id="security" data-title="Security">
+  <div class="kicker">Section 13</div>
+  <h2>Security</h2>
+  <div class="grid g2">
+    <table>
+      <tr><th>Area</th><th>Control</th></tr>
+      <tr><td>Configuration</td><td>All settings from <code>.env</code> (gitignored) or container secrets. Startup refuses missing required values</td></tr>
+      <tr><td>Secrets</td><td>SQL password, storage key, AI key and API key held as SecretStr and masked in logs; never returned by an endpoint</td></tr>
+      <tr><td>API authentication</td><td><code>X-API-Key</code> on all case and validation routes; required in production; the dashboard calls server-to-server</td></tr>
+      <tr><td>SQL</td><td>Parameterised statements only; encrypted connection with certificate validation; table and column allowlist for writes; no deletes or schema changes</td></tr>
+      <tr><td>Blob</td><td>Reads limited to the configured container; size limit; signature check before parsing</td></tr>
+    </table>
+    <table>
+      <tr><th>Area</th><th>Control</th></tr>
+      <tr><td>Input validation</td><td>File signature vs extension, encryption and corruption checks, page and size limits</td></tr>
+      <tr><td>Prompt injection</td><td>Documents passed as escaped data in tags; instructions inside documents ignored; every value must be quoted from its page</td></tr>
+      <tr><td>Data privacy</td><td>Personal data masked before the model call; census and pre-fill workbook never sent to the model</td></tr>
+      <tr><td>Errors</td><td>Clear status and message; no stack traces or secrets in responses</td></tr>
+      <tr><td>Container</td><td>Non-root user, slim image, locked dependencies, Bandit and pip-audit in CI</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="slide" id="deployment" data-title="Deployment architecture">
+  <div class="kicker">Section 14</div>
+  <h2>Deployment architecture (planned)</h2>
+  <p class="lead">Prepared, not deployed. Commands are in the README.</p>
+  <svg class="diagram" viewBox="0 0 1100 330" role="img" aria-label="Planned deployment: Azure Container Apps environment with dashboard and validation service, connected to Azure SQL, Blob and AI Foundry">
+    <defs><marker id="dp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6675"/></marker></defs>
+    <rect x="20" y="20" width="640" height="290" rx="12" fill="#f3f6fa" stroke="#9fb3cc" stroke-dasharray="6 4"/>
+    <text x="36" y="44" font-size="14" font-weight="700" fill="#1f5fa8">Azure Container Apps environment (shared)</text>
+    <rect x="50" y="80" width="260" height="110" rx="8" fill="#fff" stroke="#8a6fd1" stroke-width="1.5"/><text x="64" y="106" font-size="14" font-weight="600">Dashboard (existing)</text><text x="64" y="126" font-size="12" fill="#5b6675">Angular + Fastify</text><text x="64" y="144" font-size="12" fill="#5b6675">external ingress</text><text x="64" y="162" font-size="12" fill="#5b6675">PYTHON_API_URL, PYTHON_API_KEY</text>
+    <rect x="370" y="80" width="260" height="130" rx="8" fill="#fff" stroke="#0f7c86" stroke-width="1.5"/><text x="384" y="106" font-size="14" font-weight="600">vision-plan-build-agent</text><text x="384" y="126" font-size="12" fill="#5b6675">FastAPI · uvicorn :8000</text><text x="384" y="144" font-size="12" fill="#5b6675">internal ingress, 1 replica</text><text x="384" y="162" font-size="12" fill="#5b6675">/health · /ready · worker on</text><text x="384" y="180" font-size="12" fill="#5b6675">secrets via secretref</text>
+    <rect x="760" y="30" width="300" height="60" rx="8" fill="#fff" stroke="#1f5fa8"/><text x="774" y="56" font-size="14" font-weight="600">Azure SQL</text><text x="774" y="75" font-size="12" fill="#5b6675">firewall: allow Azure services</text>
+    <rect x="760" y="130" width="300" height="60" rx="8" fill="#fff" stroke="#1f5fa8"/><text x="774" y="156" font-size="14" font-weight="600">Azure Blob Storage</text><text x="774" y="175" font-size="12" fill="#5b6675">plan-build-documents</text>
+    <rect x="760" y="230" width="300" height="60" rx="8" fill="#fff" stroke="#c2410c"/><text x="774" y="256" font-size="14" font-weight="600">Azure AI Foundry</text><text x="774" y="275" font-size="12" fill="#5b6675">GPT-5.4 deployment</text>
+    <g stroke="#5b6675" stroke-width="1.6" fill="none" marker-end="url(#dp)">
+      <path d="M312 130 H368"/><path d="M632 110 C 700 90, 720 60, 758 60"/><path d="M632 150 H758"/><path d="M632 190 C 700 220, 720 260, 758 260"/>
+      <path d="M312 110 C 500 0, 650 30, 758 50"/><path d="M312 170 C 500 260, 650 170, 758 165"/>
+    </g>
+    <text x="318" y="122" font-size="11" fill="#5b6675">POST validate</text>
+  </svg>
+  <table>
+    <tr><th>Item</th><th>Plan</th></tr>
+    <tr><td>Build</td><td><code>az acr build</code> from <code>Dockerfile.fullstack</code> (no local Docker needed)</td></tr>
+    <tr><td>Run</td><td><code>az containerapp create</code> in the same environment as the dashboard; internal ingress on port 8000</td></tr>
+    <tr><td>Configuration</td><td>Env vars from <code>.env.example</code>; SQL password, storage connection string, AI key and API key as container secrets</td></tr>
+    <tr><td>Health</td><td>Container health check on <code>/health</code>; <code>/ready</code> checks SQL and Blob; <code>/validation/status</code> shows worker, writes and model name</td></tr>
+    <tr><td>Rollout</td><td>First with <code>VALIDATION_WRITE_ENABLED=false</code> (dry run), then writes on after one verified case</td></tr>
+  </table>
+</section>
+
+<!-- 15 -->
+<section class="slide" id="limits" data-title="Limitations and future work">
+  <div class="kicker">Section 15</div>
+  <h2>Limitations and future improvements</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h4>Current limitations</h4>
+      <ul>
+        <li><b>Real documents:</b> tested on the reference mock and 24 generated mocks; no real customer case yet. Scanned PDFs go to the model as images and are marked for a person to check</li>
+        <li><b>Dental:</b> no Dental rules exist in the references, so Dental is recorded as not evaluated. <code>dental_on_plan</code> is null when documents do not say either way</li>
+        <li><b>SQL connectivity:</b> the corporate DNS blocks <code>database.windows.net</code> on this laptop, so live writes are untested</li>
+        <li><b>Dashboard:</b> the trigger patch is prepared but not applied; the Exceptions list shows exceptions from all runs of a case</li>
+        <li><b>AI model:</b> answers can vary between runs; grounding and Python checks limit the impact but do not remove it</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Future improvements</h4>
+      <ul>
+        <li>Dental rule set once the business documents it</li>
+        <li>Show field changes and evidence on a dedicated dashboard panel from the BuildOutput JSON</li>
+        <li>Managed identity for SQL, Blob and AI instead of keys</li>
+        <li>Answer open questions from the Q&amp;A workbook (e.g. scope of VIS-R12) and adjust rules with the business</li>
+        <li>Write the approved changes into Phoenix and Zeus after human approval</li>
+        <li>Run statistics: model tokens and cost per case, outcome mix</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 16 -->
+<section class="slide" id="value" data-title="Hackathon value">
+  <div class="kicker">Section 16</div>
+  <h2>Hackathon value</h2>
+  <div class="grid g3">
+    <div class="card brand"><h4>Business value</h4><p>Addresses the pain points in the AS-IS map: manual checks, restarted reviews and double keying. The agent prepares the build and a person approves it.</p></div>
+    <div class="card brand"><h4>Automation</h4><p>Pre-checks, rule checks, Phoenix and Zeus change lists and Texas CP creation are prepared automatically for every case.</p></div>
+    <div class="card brand"><h4>Explainable</h4><p>Every value has a quote and page; every change names its rule and source row; the model never decides the outcome.</p></div>
+    <div class="card teal"><h4>Less manual review</h4><p>A reviewer checks a short list of proposed changes and open items instead of re-reading the documents.</p></div>
+    <div class="card teal"><h4>Reusable</h4><p>Extraction, grounding and the rule engine are product-independent; a Dental rule set can be added beside the Vision rules.</p></div>
+    <div class="card teal"><h4>Scalable</h4><p>Stateless container, concurrency limit, compare-and-set claims and one model call per case.</p></div>
+  </div>
+  <p class="note">We have not measured time or cost savings, so none are claimed.</p>
+</section>
+
+<!-- 17 -->
+<section class="slide" id="summary" data-title="Final summary">
+  <div class="kicker">Section 17</div>
+  <h2>Final summary</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h4>Implemented</h4>
+      <ul>
+        <li>FastAPI validation service with poller and validate endpoint</li>
+        <li>Extraction of PDF, DOCX, XLSX, PPTX, HTML</li>
+        <li>Azure AI Foundry GPT-5.4 integration with grounding</li>
+        <li>18 pre-checks, 14 Vision rules, matching counts</li>
+        <li>BuildOutput JSON; SQL writer fitted to the real schema</li>
+        <li>Dashboard trigger patch; deployment files and commands</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Tested</h4>
+      <ul>
+        <li><span class="tag ok">COMPLETED</span> 596 automated tests; ruff; bandit</li>
+        <li><span class="tag ok">COMPLETED</span> 25 / 25 mock cases with live GPT-5.4</li>
+        <li><span class="tag ok">COMPLETED</span> live Blob read + extraction + model</li>
+        <li><span class="tag bad">BLOCKED</span> live Azure SQL (corporate DNS)</li>
+        <li><span class="tag nt">NOT TESTED</span> live SQL writes, dashboard end to end, deployment</li>
+      </ul>
+    </div>
+  </div>
+  <h3>Before deployment</h3>
+  <ol>
+    <li>Reach Azure SQL from a network whose DNS resolves <code>database.windows.net</code>, with that network's public IP allowed in the SQL firewall</li>
+    <li>Upload PB-001 on the dashboard (VISION) and run a dry run against it</li>
+    <li>With approval, enable writes for one case and check the dashboard</li>
+    <li>Apply the dashboard trigger change and set <code>PYTHON_API_URL</code> and <code>PYTHON_API_KEY</code></li>
+    <li>Deploy the container with writes off, check <code>/ready</code>, then turn writes on</li>
+  </ol>
+</section>
+
+</main>
+</div>
+<div class="progress" id="progress"></div>
+<footer class="hint">← → navigate · P presentation mode · F full screen</footer>
+
+<script>
+(function(){
+  "use strict";
+  var slides = Array.prototype.slice.call(document.querySelectorAll("section.slide"));
+  var toc = document.getElementById("toc");
+  var counter = document.getElementById("counter");
+  var progress = document.getElementById("progress");
+  var modeBtn = document.getElementById("modeBtn");
+  var idx = 0;
+  var links = slides.map(function(s){
+    var li = document.createElement("li");
+    var a = document.createElement("a");
+    a.href = "#" + s.id;
+    a.textContent = s.getAttribute("data-title");
+    a.addEventListener("click", function(e){ e.preventDefault(); go(slides.indexOf(s), true); });
+    li.appendChild(a); toc.appendChild(li); return a;
+  });
+  function present(){ return document.body.classList.contains("present"); }
+  function render(scroll){
+    slides.forEach(function(s,i){ s.classList.toggle("current", i === idx); });
+    links.forEach(function(a,i){
+      a.classList.toggle("active", i === idx);
+      if (i === idx) { a.setAttribute("aria-current","true"); } else { a.removeAttribute("aria-current"); }
+    });
+    counter.textContent = (idx + 1) + " / " + slides.length;
+    progress.style.width = ((idx + 1) / slides.length * 100) + "%";
+    if (history.replaceState) { history.replaceState(null, "", "#" + slides[idx].id); }
+    if (present()) { window.scrollTo(0,0); }
+    else if (scroll) { slides[idx].scrollIntoView({behavior:"smooth", block:"start"}); }
+  }
+  function go(i, scroll){ idx = Math.max(0, Math.min(slides.length - 1, i)); render(scroll); }
+  function setMode(on){
+    document.body.classList.toggle("present", on);
+    modeBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    modeBtn.textContent = on ? "Exit presentation" : "Presentation mode";
+    render(!on);
+  }
+  document.getElementById("prevBtn").addEventListener("click", function(){ go(idx - 1, true); });
+  document.getElementById("nextBtn").addEventListener("click", function(){ go(idx + 1, true); });
+  modeBtn.addEventListener("click", function(){ setMode(!present()); });
+  document.addEventListener("keydown", function(e){
+    var t = e.target && e.target.tagName;
+    if (t === "INPUT" || t === "TEXTAREA" || e.ctrlKey || e.metaKey || e.altKey) { return; }
+    var k = e.key;
+    if (k === "ArrowRight" || k === "PageDown" || (k === " " && present())) { e.preventDefault(); go(idx + 1, true); }
+    else if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); go(idx - 1, true); }
+    else if (k === "Home") { e.preventDefault(); go(0, true); }
+    else if (k === "End") { e.preventDefault(); go(slides.length - 1, true); }
+    else if (k === "p" || k === "P") { setMode(!present()); }
+    else if (k === "Escape" && present()) { setMode(false); }
+    else if (k === "f" || k === "F") {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); }
+      else if (document.exitFullscreen) { document.exitFullscreen(); }
+    }
+  });
+  /* Keep the side menu in step with scrolling (document mode). */
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function(entries){
+      if (present()) { return; }
+      entries.forEach(function(en){
+        if (en.isIntersecting) {
+          idx = slides.indexOf(en.target);
+          links.forEach(function(a,i){ a.classList.toggle("active", i === idx); });
+          counter.textContent = (idx + 1) + " / " + slides.length;
+        }
+      });
+    }, {rootMargin: "-30% 0px -60% 0px"});
+    slides.forEach(function(s){ io.observe(s); });
+  }
+  var start = slides.findIndex(function(s){ return "#" + s.id === location.hash; });
+  go(start < 0 ? 0 : start, false);
+  if (start > 0) { slides[start].scrollIntoView(); }  /* instant jump when opened with a #section link */
+})();
+</script>
+</body>
+</html>

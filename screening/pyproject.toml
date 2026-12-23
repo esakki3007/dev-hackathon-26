@@ -1,0 +1,63 @@
+[project]
+name = "vision-plan-build-agent"
+version = "1.0.0"
+description = "Vision Plan Build Agent: validates pre-filled Vision plan builds against case documents and business rules"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic-settings>=2.4",
+    "mssql-python>=1.0",
+    "azure-storage-blob>=12.20",
+    "tenacity>=9.0",
+    "python-docx>=1.2.0",
+    "openpyxl>=3.1.5",
+    "python-pptx>=1.0.2",
+    "lxml>=6.2.1",
+    "pillow>=13.0.0",
+    "anthropic>=2.23.0",
+    "pdfplumber>=0.11,<1",
+    "pypdfium2>=4.30,<6",
+    "azure-identity>=1.19,<2",
+    "openai>=1.60,<3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "httpx>=0.27",
+    "ruff>=0.6",
+    "bandit>=1.7",
+    "pip-audit>=2.7",
+    "pypdf>=5,<7",
+    "reportlab>=4.2,<5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/app"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S107"]
+"src/app/validation/*.py" = ["E501", "S105"]
+"src/app/db/*.py" = ["E501"]
+"scripts/run_mock_cases.py" = ["E501"]  # long mock-document wording
+"src/app/agent/prompts.py" = ["E501"]  # the spec's prompt text, kept verbatim
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = ["live: needs real Azure services or a model key (opt-in with -m live)"]
+addopts = "-m 'not live'"
+
+[tool.coverage.run]
+source = ["src/app"]

@@ -1,0 +1,200 @@
+{
+  "source_file": "PlanBuild_Vision_Hackathon_Test_Data_Completed.xlsx",
+  "source_sha256": "e07f0224f32fac1a69175df601b8940cf893ed9dfefc8552ad2d22e925c3cb1b",
+  "version": "1",
+  "rules": [
+    {
+      "rule_code": "VIS-R01",
+      "topic": "Process every CP",
+      "text": "In CPSPKG (Coverage = VIS) check whether Vision has one or more CPs. Complete VSPP01, VSPP03 and VISBEN for EVERY existing CP, then decide whether extra TX CPs are needed.",
+      "requirement_ref": "VIS-REQ-002",
+      "open_questions": [
+        "Q15"
+      ]
+    },
+    {
+      "rule_code": "VIS-R02",
+      "topic": "Non-contributory or Tied",
+      "text": "Non-contributory = company pays 100% for member AND dependents. Tied = Sold Quote or RGO/RHO notes say \"Vision is sold with Dental\" / \"Vision is tied to Dental\". If either: Enrollment From Date 1, To Date 1 and Transfer Date 1 must be BLANK (clear them if automation filled them).",
+      "requirement_ref": "VIS-REQ-004/005",
+      "open_questions": []
+    },
+    {
+      "rule_code": "VIS-R03",
+      "topic": "Standard OE dates",
+      "text": "From = 1 month before Anniversary; To = 1 day before Anniversary; Transfer = Anniversary (enter as MMDD). If the DOB dates follow this rule but Phoenix differs, correct Phoenix.",
+      "requirement_ref": "VIS-REQ-006",
+      "open_questions": []
+    },
+    {
+      "rule_code": "VIS-R04",
+      "topic": "Non-standard OE dates",
+      "text": "If DOB From and To fall within 2 months before the OE effective (transfer) date and To ends before it -> use DOB dates. Otherwise, if notes / UW document show UW approval -> use DOB dates. If not approved -> route the plan to Initial UW with the note \"Non-standard open enrollment dates, please review.\"",
+      "requirement_ref": "VIS-REQ-007",
+      "open_questions": []
+    },
+    {
+      "rule_code": "VIS-R05",
+      "topic": "Lock-in",
+      "text": "Non-contributory or Tied -> Lock-in Period = 0 and Enrollment # of Yrs = blank. Contributory and not tied -> leave the automated value (open item - PRD is silent).",
+      "requirement_ref": "VIS-REQ-008",
+      "open_questions": [
+        "Q12"
+      ]
+    },
+    {
+      "rule_code": "VIS-R06",
+      "topic": "Low Vision (WA)",
+      "text": "Situs WA only: Low Vision Ind and Low Vision Max Amt = values from the Sold Quote.",
+      "requirement_ref": "VIS-REQ-009",
+      "open_questions": []
+    },
+    {
+      "rule_code": "VIS-R07",
+      "topic": "Buy Up",
+      "text": "Buy Up = Y is a rare scenario - do not automate; kick out for manual handling.",
+      "requirement_ref": "VIS-REQ-010",
+      "open_questions": []
+    },
+    {
+      "rule_code": "VIS-R08",
+      "topic": "VSPP03 contact lens max",
+      "text": "If Out-of-Net Max Schedule = H AND Plan Type is between 43 and 88 (inclusive) -> Contact Lenses Elective Maximum Amount = 120. Otherwise leave as is.",
+      "requirement_ref": "VIS-REQ-013",
+      "open_questions": [
+        "Q7",
+        "Q8",
+        "Q9"
+      ]
+    },
+    {
+      "rule_code": "VIS-R09",
+      "topic": "VISBEN state check",
+      "text": "Compare each VISBEN field with SIT_State_Rules for the planholder situs state. Fields not required for that state must be blank.",
+      "requirement_ref": "VIS-REQ-014",
+      "open_questions": [
+        "Q14",
+        "Q16"
+      ]
+    },
+    {
+      "rule_code": "VIS-R10",
+      "topic": "TX CPs",
+      "text": "If the census has TX employees AND situs is not TX -> create a TX CP for every active Vision and Vision Access CP: CP No = last CP + 1, Copy CP# = reference CP, State = TX, F11 save.",
+      "requirement_ref": "VIS-REQ-015/016/021/022",
+      "open_questions": [
+        "Q17",
+        "Q22"
+      ]
+    },
+    {
+      "rule_code": "VIS-R11",
+      "topic": "Vision Access",
+      "text": "If Include Vision Access = Yes, vendor must match Vision network. Mismatch: ask Onboarder. \"Match with Vision\": change Model CP (01 VSP / 02 Davis / 03 Avesis), State = situs, RGO per SIT. Any other response: kick out. No reply: Collaborate with Onboarder. Vision Access Out-of-Net Max Schedule = H.",
+      "requirement_ref": "VIS-REQ-017 to 020",
+      "open_questions": [
+        "Q28",
+        "Q29",
+        "Q31"
+      ]
+    },
+    {
+      "rule_code": "VIS-R12",
+      "topic": "Zeus GR ID cards",
+      "text": "When Dental or Vision is on the plan, Zeus GR OPTS position 16 must change from H to I to release ID cards.",
+      "requirement_ref": "VIS-REQ-023 (confirm scope)",
+      "open_questions": [
+        "Q25",
+        "Q26"
+      ]
+    },
+    {
+      "rule_code": "VIS-R13",
+      "topic": "Zeus CS termination",
+      "text": "Vision WITH first-of-month waiting period and planholder wants term on Last Day Worked -> CS DATA OPTIONS position 2 = D. WITHOUT first-of-month waiting period and term at End of Month -> M. Otherwise no change.",
+      "requirement_ref": "VIS-REQ-024 (confirm scope)",
+      "open_questions": [
+        "Q25",
+        "Q27"
+      ]
+    },
+    {
+      "rule_code": "VIS-R14",
+      "topic": "Outcome",
+      "text": "Each plan ends as ONE of: Build complete - ready for QA | Route to Initial UW | Collaborate with Onboarder | Kick out (manual). List every field changed.",
+      "requirement_ref": "-",
+      "open_questions": [
+        "Q29",
+        "Q30"
+      ]
+    }
+  ],
+  "sit_state_rules": {
+    "NJ": {
+      "rgo": "013",
+      "blank_fields": [
+        "Safety EyeCare",
+        "Interim Ben Opt"
+      ]
+    },
+    "NY": {
+      "rgo": "011",
+      "blank_fields": [
+        "Safety EyeCare",
+        "Primary EyeCare",
+        "Mirror/Ski Coating"
+      ]
+    },
+    "TX": {
+      "rgo": "020",
+      "blank_fields": [
+        "Interim Ben Opt"
+      ]
+    },
+    "WA": {
+      "rgo": "040",
+      "blank_fields": [
+        "Safety EyeCare",
+        "Diabetic Eyecare"
+      ]
+    },
+    "CA": {
+      "rgo": "030",
+      "blank_fields": [
+        "Primary EyeCare",
+        "Polarized/Laminated"
+      ]
+    },
+    "FL": {
+      "rgo": "015",
+      "blank_fields": [
+        "Interim Ben Opt",
+        "Oversized"
+      ]
+    },
+    "GA": {
+      "rgo": "016",
+      "blank_fields": []
+    },
+    "IL": {
+      "rgo": "022",
+      "blank_fields": [
+        "Safety EyeCare"
+      ]
+    }
+  },
+  "model_cp": {
+    "01": {
+      "vendor": "VSP",
+      "desc": "VSP Vision Access"
+    },
+    "02": {
+      "vendor": "Davis",
+      "desc": "Davis Vision Access"
+    },
+    "03": {
+      "vendor": "Avesis",
+      "desc": "Avesis Vision Access"
+    }
+  }
+}

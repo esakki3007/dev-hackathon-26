@@ -2,7 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
-const API = 'http://localhost:3000/api';
+// const API = 'http://localhost:3000/api';
+const API = 'https://ca-hackathon-api.wonderfulbush-bc79da49.westus2.azurecontainerapps.io/api';
 @Injectable({ providedIn: 'root' })
 export class CaseApiService {
   private http = inject(HttpClient);

@@ -1,0 +1,30 @@
+# Secrets: injected at runtime (env_file / --secrets), never baked into the image
+.env
+.env.*
+!.env.example
+
+# Not needed to run the service
+.venv
+.git
+.github
+.claude
+.vscode
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.coverage
+*.log
+tests
+docs/*.md
+docs/*.html
+docs/reference
+docs/integration/*
+# ...except the one file Dockerfile.fullstack applies to the dashboard source
+!docs/integration/colleague-validate-route.patch
+scripts
+local
+local_demo
+Dockerfile*
+docker-compose.yml
+.dockerignore
