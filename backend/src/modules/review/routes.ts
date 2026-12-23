@@ -7,7 +7,7 @@ export async function reviewRoutes(app: FastifyInstance) {
     if (!c.recordset[0]) return reply.code(404).send({ success: false, message: 'Case not found' });
     const exceptions = await db().request().input('id', sql.UniqueIdentifier, req.params.caseId).query(`SELECT ExceptionId as exceptionId,Title as title,Severity as severity,Description as description,Status as status FROM Exceptions WHERE CaseId=@id ORDER BY CreatedAt DESC`);
     const validation = await db().request().input('id', sql.UniqueIdentifier, req.params.caseId).query(`SELECT TOP 1 Status as validationStatus,ExecutionMode as executionMode FROM ValidationRuns WHERE CaseId=@id ORDER BY CreatedAt DESC`);
-    return { success: true, data: { ...c.recordset[0], validation: validation.recordset[0] || null, exceptions: exceptions.recordset, proposedConfiguration: null, note: 'Proposed plan configuration will be populated after Python extraction and deterministic rule evaluation.' } };
+    return { success: true, data: { ...c.recordset[0], validation: validation.recordset[0] || null, exceptions: exceptions.recordset, proposedConfiguration: null, note: 'Final decision and approval must be provided by the designated approver' } };
   });
   const decision = async (req: any, reply: any, action: 'APPROVED' | 'REJECTED') => {
     const caseId = req.params.caseId;

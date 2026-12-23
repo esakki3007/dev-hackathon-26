@@ -96,20 +96,12 @@ class RunHandle:
 
 
 def result_details(row: ResultRow, limit: int | None = None) -> str:
-    """Message and field value kept apart in one JSON object, for a table with one text column.
-
-    Only the message is shortened when the column is limited, so the JSON stays valid and the
-    field value is never cut."""
-    message = row.message
-    while True:
-        text = json.dumps(
-            {"message": message, "description": row.description, "cp": row.cp}, ensure_ascii=False
-        )
-        if not limit or limit < 0 or len(text) <= limit or not message:
-            return text
-        message = message[: max(len(message) - (len(text) - limit) - 3, 0)].rstrip() + (
-            "..." if len(message) > len(text) - limit + 3 else ""
-        )
+    """Plain text for a table with one text column: the field value, or the rule message when
+    the case does not carry the field. Shortened with "..." when the column is limited."""
+    text = (row.description or row.message or "").strip()
+    if limit and limit > 0 and len(text) > limit:
+        text = text[: max(limit - 3, 0)].rstrip() + "..."
+    return text
 
 
 @dataclass

@@ -194,6 +194,10 @@
             <span>Approved</span><b>{{ approvedCount }}</b
             ><small>Review decisions completed</small>
           </div>
+          <div class="stat-card">
+            <span>Rejected</span><b>{{ rejectedCount }}</b
+            ><small>Review decisions Rejected</small>
+          </div>
         </div>
         <div class="panel">
           <div class="panel-head">
@@ -232,7 +236,7 @@
                   </td>
                   <td>{{ c.createdAt | date:'mediumDate' }}</td>
                   <td>
-                    <button class="text-btn" (click)="openCase(c)">
+                    <button *ngIf="c.status !== 'APPROVED' && c.status !== 'REJECTED' " class="text-btn" (click)="openCase(c)">
                       Open →
                     </button>
                   </td>
@@ -404,9 +408,7 @@
         <div class="info-banner warning-banner">
           <span class="info-icon">i</span
           ><span
-            >Plan configuration preview is not yet populated. Connect Python
-            extraction and deterministic plan rules before treating this as a
-            build-ready review.</span
+            >Final decision and approval must be provided by the designated approver.</span
           >
         </div>
         <div class="review-grid">

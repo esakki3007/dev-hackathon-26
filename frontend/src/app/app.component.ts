@@ -24,6 +24,7 @@ export class AppComponent {
   get approvedCount() { return this.cases.filter(c => c.status === 'APPROVED').length; }
   get requiredReady() { return this.cards.filter(c => c.required).every(c => c.files.length > 0); }
   get currentCase() { return this.cases.find(c => c.caseId === this.activeCaseId); }
+  get rejectedCount() { return this.cases.filter(c => c.status === 'REJECTED').length; }
 
   go(page: string) { this.page = page; this.notice = ''; if (page === 'dashboard') this.loadCases(); if (page === 'validation' && this.activeCaseId) this.loadValidation(); if (page === 'review' && this.activeCaseId) this.loadReview(); }
   pick(event: Event, card: UploadCard) { const input = event.target as HTMLInputElement; this.addFiles(card, Array.from(input.files || [])); input.value = ''; }
