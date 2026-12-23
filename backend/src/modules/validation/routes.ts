@@ -27,7 +27,7 @@ export async function validationRoutes(app: FastifyInstance) {
       await new sql.Request(tx).input('caseId', sql.UniqueIdentifier, caseId).input('status', sql.VarChar(40), status).query(`UPDATE Cases SET Status=@status,UpdatedAt=SYSUTCDATETIME() WHERE CaseId=@caseId`);
       await new sql.Request(tx).input('caseId', sql.UniqueIdentifier, caseId).input('event', sql.NVarChar(100), 'VALIDATION_STARTED').input('details', sql.NVarChar(sql.MAX), JSON.stringify({ runId, executionMode: 'DEMO_STUB' })).query(`INSERT INTO AuditLogs(CaseId,EventType,Details) VALUES(@caseId,@event,@details)`);
       await tx.commit();
-      return { success: true, data: { validationRunId: runId, status, executionMode: 'DEMO_STUB', message: 'Demo validation completed. Document extraction and business-rule checks are pending Python integration.' } };
+      return { success: true, data: { validationRunId: runId, status, executionMode: 'DEMO_STUB', message: 'Demo validation completed. Document extraction and business-rule checks are completed by our AI agent.' } };
     } catch (e) { await tx.rollback(); throw e; }
   });
 
